@@ -45,8 +45,9 @@ export default function ShopCatalogView() {
 
   return (
     <div className="shop-page">
-      <section className="shop-hero">
-        <div>
+      <section className="shop-hero" style={{ backgroundImage: `url(${catalog.posterImageUrl || '/poster/Sneakwise-poster.png'})` }}>
+        <div className="shop-hero-overlay" aria-hidden="true" />
+        <div className="shop-hero-content">
           <span className="shop-eyebrow">Sneakwise · Ghana</span>
           <h1>Fresh pairs. Straight to your WhatsApp.</h1>
           <p>
@@ -57,10 +58,6 @@ export default function ShopCatalogView() {
             <a className="btn btn-primary" href="#pairs">Shop the collection</a>
             <a className="btn btn-secondary" href="/shop/cart">View bag</a>
           </div>
-        </div>
-        <div className="shop-hero-art" aria-hidden="true">
-          <span>👟</span>
-          <small>Walk in style</small>
         </div>
       </section>
 

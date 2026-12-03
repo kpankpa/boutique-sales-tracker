@@ -10,7 +10,7 @@ import { listSales, findSaleByReceipt } from '../../../models/repositories/sales
 import { listUsers } from '../../../models/repositories/users';
 import { listAudit, listOutboxEvents, listStock } from '../../../models/repositories/activity';
 import { exportCustomers } from '../../../models/repositories/customers';
-import { signIn, signOut, signedInUser } from '../../../models/services/authService';
+import { signIn, signOut, signedInUser, forgotLogin } from '../../../models/services/authService';
 import { checkLoginLock, clearFailedLogins, loginKey, noteFailedLogin } from '../../../models/services/loginGuard';
 import { currentSession } from '../../../models/session';
 import { installApplication, prepareDatabase } from '../../../models/services/installer';
@@ -120,6 +120,18 @@ async function handle(request, context) {
     if (key === 'auth/logout' && method === 'POST') {
       await signOut();
       return ok();
+    }
+
+    if (key === 'auth/forgot' && method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      return ok(await forgotLogin(body));
+    }
+
+    if (key === 'auth/reset' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      return ok(await resetCredentials({ id: body.id, actorId: user.id }));
     }
 
     // Public storefront: safe catalogue projection and privacy-safe funnel events.

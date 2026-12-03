@@ -8,14 +8,22 @@ import { findProductBySku, insertProduct } from '../repositories/products';
 import { findCustomerByPhone, insertCustomer } from '../repositories/customers';
 import { normalizeCode, required } from '../validation';
 
+const DEMO_IMAGES = [
+  '/sneaker-pics/s2.avif',
+  '/sneaker-pics/s3.avif',
+  '/sneaker-pics/s4.avif',
+  '/sneaker-pics/s6.jpg',
+  '/sneaker-pics/modern-sneakers-3d-product-mockup-with-transparent-background-side-view-for-sports-and-lifestyle-free-png.webp'
+];
+
 const demoProducts = [
-  { sku: 'SN-NVY-41', name: 'Navy low-top sneakers', category: 'shoes', size: '41', price: 320, cost: 170 },
-  { sku: 'SN-NVY-42', name: 'Navy low-top sneakers', category: 'shoes', size: '42', price: 320, cost: 170 },
-  { sku: 'SN-WHT-43', name: 'White court sneakers', category: 'shoes', size: '43', price: 340, cost: 180 },
-  { sku: 'SN-BLK-44', name: 'Black runners', category: 'shoes', size: '44', price: 360, cost: 195 },
-  { sku: 'SN-WHT-45', name: 'White court sneakers', category: 'shoes', size: '45', price: 340, cost: 180 },
-  { sku: 'SL-SND-40', name: 'Sand slide sandals', category: 'slides', size: '40', price: 140, cost: 65 },
-  { sku: 'SL-BLK-41', name: 'Black slide sandals', category: 'slides', size: '41', price: 140, cost: 65 }
+  { sku: 'SN-NVY-41', name: 'Navy low-top sneakers', category: 'shoes', size: '41', price: 320, cost: 170, imageUrl: DEMO_IMAGES[0] },
+  { sku: 'SN-NVY-42', name: 'Navy low-top sneakers', category: 'shoes', size: '42', price: 320, cost: 170, imageUrl: DEMO_IMAGES[1] },
+  { sku: 'SN-WHT-43', name: 'White court sneakers', category: 'shoes', size: '43', price: 340, cost: 180, imageUrl: DEMO_IMAGES[2] },
+  { sku: 'SN-BLK-44', name: 'Black runners', category: 'shoes', size: '44', price: 360, cost: 195, imageUrl: DEMO_IMAGES[3] },
+  { sku: 'SN-WHT-45', name: 'White court sneakers', category: 'shoes', size: '45', price: 340, cost: 180, imageUrl: DEMO_IMAGES[4] },
+  { sku: 'SL-SND-40', name: 'Sand slide sandals', category: 'slides', size: '40', price: 140, cost: 65, imageUrl: DEMO_IMAGES[0] },
+  { sku: 'SL-BLK-41', name: 'Black slide sandals', category: 'slides', size: '41', price: 140, cost: 65, imageUrl: DEMO_IMAGES[1] }
 ];
 
 const demoCustomers = [

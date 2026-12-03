@@ -1622,6 +1622,8 @@ a.btn:focus-visible {
 }
 
 .shop-hero-art {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   align-content: center;
@@ -1632,18 +1634,58 @@ a.btn:focus-visible {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.shop-hero-art span {
-  font-size: 92px;
-  line-height: 1;
-  transform: rotate(-12deg);
+.shop-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  border-radius: 18px;
 }
 
-.shop-hero-art small {
+.shop-poster-band {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: start;
+  padding: 22px;
+  gap: 8px;
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 79, 59, 0.62) 0%,
+    rgba(8, 79, 59, 0.42) 35%,
+    transparent 60%
+  );
+}
+
+.shop-poster-kicker {
   color: #f1cf7a;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
+  margin: 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.shop-poster-title {
+  color: #ffffff;
+  font-size: clamp(20px, 3vw, 28px);
+  margin: 2px 0 0;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.shop-poster-line {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  margin: 0;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .shop-filters,

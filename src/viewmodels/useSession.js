@@ -61,5 +61,16 @@ export function useSession() {
     setSessionExpiring(false);
   };
 
-  return { user, loading, error, sessionExpiring, signIn, signOut, refresh };
+  const forgotLogin = async (username) => {
+    setError('');
+    try {
+      const data = await apiPost('/auth/forgot', { username });
+      return data.message;
+    } catch (failure) {
+      setError(failure.message || 'Something went wrong.');
+      return null;
+    }
+  };
+
+  return { user, loading, error, sessionExpiring, signIn, signOut, refresh, forgotLogin };
 }

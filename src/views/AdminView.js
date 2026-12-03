@@ -52,7 +52,7 @@ export default function AdminView() {
   const [editingUserId, setEditingUserId] = useState(null);
   const [branch, setBranch] = useState(blankBranch);
   const [stockAdjustment, setStockAdjustment] = useState(blankStock);
-  const [shopForm, setShopForm] = useState({ companyName: '', whatsappNumber: '', deliveryOptions: '', paymentOptions: '' });
+  const [shopForm, setShopForm] = useState({ companyName: '', whatsappNumber: '', posterImageUrl: '', deliveryOptions: '', paymentOptions: '' });
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
   const [search, setSearch] = useState('');
@@ -80,6 +80,7 @@ export default function AdminView() {
       setShopForm({
         companyName: admin.shopSettings.companyName,
         whatsappNumber: admin.shopSettings.whatsappNumber || '',
+        posterImageUrl: admin.shopSettings.posterImageUrl || '',
         deliveryOptions: (admin.shopSettings.deliveryOptions || []).join('\n'),
         paymentOptions: (admin.shopSettings.paymentOptions || []).join('\n')
       });
@@ -1037,6 +1038,10 @@ export default function AdminView() {
                         active: !row.active
                       });
                     }}>{row.active ? 'Deactivate' : 'Activate'}</Button>
+                    <Button variant="ghost" onClick={() => {
+                      if (!window.confirm(`Reset ${row.name}'s ${row.role === 'admin' ? 'password' : 'PIN'}? A temporary value will be generated.`)) return;
+                      admin.resetCredentials(row.id);
+                    }}>Reset credentials</Button>
                   </>
                 )) }
               ]}
@@ -1165,6 +1170,7 @@ export default function AdminView() {
                 event.preventDefault();
                 admin.updateShopSettings({
                   ...shopForm,
+                  posterImageUrl: shopForm.posterImageUrl || null,
                   deliveryOptions: shopForm.deliveryOptions.split('\n').map((value) => value.trim()).filter(Boolean),
                   paymentOptions: shopForm.paymentOptions.split('\n').map((value) => value.trim()).filter(Boolean)
                 });
@@ -1195,6 +1201,13 @@ export default function AdminView() {
               </Field>
               <Field label="Payment preferences" hint="One option per line. These are preferences only; no payment is collected online.">
                 <textarea className="input shop-textarea" rows={4} value={shopForm.paymentOptions} onChange={(event) => setShopForm((current) => ({ ...current, paymentOptions: event.target.value }))} />
+              </Field>
+              <Field label="Storefront poster" hint="Optional hero image shown at the top of the public shop. Leave blank to use the default poster.">
+                <ImagePicker
+                  value={shopForm.posterImageUrl}
+                  onChange={(imageUrl) => setShopForm((current) => ({ ...current, posterImageUrl: imageUrl }))}
+                  onError={setImageError}
+                />
               </Field>
               <div className="row-between">
                 <Button type="submit">Save shop settings</Button>
@@ -1281,3 +1294,6 @@ export default function AdminView() {
     </Shell>
   );
 }
+
+
+

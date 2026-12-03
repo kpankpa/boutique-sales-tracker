@@ -93,9 +93,10 @@ function safeNumber(raw) {
 }
 
 export async function getShopSettings() {
-  const [company, number, deliveryRaw, paymentRaw] = await Promise.all([
+  const [company, number, posterRaw, deliveryRaw, paymentRaw] = await Promise.all([
     getSetting('company_name'),
     getSetting('whatsapp_number'),
+    getSetting('poster_image_url'),
     getSetting('store_delivery_options'),
     getSetting('store_payment_options')
   ]);
@@ -106,6 +107,7 @@ export async function getShopSettings() {
   return {
     companyName: String(company || '').trim() || DEFAULT_COMPANY,
     whatsappNumber: safeNumber(number || process.env.STORE_WHATSAPP_NUMBER || ''),
+    posterImageUrl: posterRaw ?? null,
     deliveryOptions,
     paymentOptions,
     sizeGuide: SIZE_GUIDE
@@ -120,6 +122,9 @@ export async function updateShopSettings(user, input = {}) {
   const whatsappNumber = input.whatsappNumber === undefined
     ? current.whatsappNumber
     : normalizeWhatsappNumber(input.whatsappNumber);
+  const posterImageUrl = input.posterImageUrl === undefined
+    ? current.posterImageUrl
+    : String(input.posterImageUrl ?? '').trim() || null;
   const deliveryOptions = input.deliveryOptions === undefined
     ? current.deliveryOptions
     : parseOptionList(input.deliveryOptions, DEFAULT_DELIVERY_OPTIONS);
@@ -130,6 +135,7 @@ export async function updateShopSettings(user, input = {}) {
   await Promise.all([
     setSetting('company_name', companyName),
     setSetting('whatsapp_number', whatsappNumber),
+    setSetting('poster_image_url', posterImageUrl),
     setSetting('store_delivery_options', JSON.stringify(deliveryOptions)),
     setSetting('store_payment_options', JSON.stringify(paymentOptions))
   ]);
@@ -145,7 +151,7 @@ export async function updateShopSettings(user, input = {}) {
       paymentOptions: paymentOptions.length
     }
   );
-  return { companyName, whatsappNumber, deliveryOptions, paymentOptions, sizeGuide: SIZE_GUIDE };
+  return { companyName, whatsappNumber, posterImageUrl, deliveryOptions, paymentOptions, sizeGuide: SIZE_GUIDE };
 }
 
 // Public product detail: still only the safe catalogue projection, plus

@@ -148,6 +148,20 @@ export function useAdmin() {
     }
   };
 
+  const resetCredentials = async (userId) => {
+    setError('');
+    setMessage('');
+    try {
+      const data = await apiPost('/auth/reset', { id: userId });
+      setMessage(`${data.name} (${data.username}) — temporary ${data.type}: ${data.temporary}. Share this with them privately.`);
+      await load(tab);
+      return data;
+    } catch (failure) {
+      setError(failure.message);
+      return null;
+    }
+  };
+
   return {
     tab,
     setTab,
@@ -180,6 +194,7 @@ export function useAdmin() {
     adjustStock: (payload) => submit('/stock', payload, 'Stock adjusted.'),
     deactivateCustomer: (payload) => submit('/customers/deactivate', payload, 'Customer deactivated.'),
     updateShopSettings: (payload) => submit('/settings/update', payload, 'Shop settings saved.'),
-    exportCustomers
+    exportCustomers,
+    resetCredentials
   };
 }

@@ -61,6 +61,10 @@ export default function LoginView() {
             <p className="alert alert-error" role="alert">{localError || error}</p>
           )}
 
+          <p className="muted" style={{ textAlign: 'center', marginTop: 10 }}>
+            <a href="/auth/forgot" className="link-button">Forgot your username or PIN?</a>
+          </p>
+
           <Button type="submit" disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
