@@ -21,7 +21,7 @@
 | 6 | Hardening | Backups, security review, DPC compliance, error handling | Done |
 | 7 | Deployment | Vercel + Neon/PostgreSQL, environment config, smoke tests | Done |
 | 8 | Pilot & iteration | Staff training, 2-week pilot, KPI review | In progress — pending storefront pilot |
-| 9 | Scale (optional) | Purchase orders, stock counts, GRA E-VAT, multi-company tenancy | Partial — barcode/QR done; rest later |
+| 9 | Scale (optional) | Purchase orders, stock counts, GRA E-VAT, multi-company tenancy | Partial — barcode-first done; rest later |
 | 10 | Storefront foundations | Public catalogue API, safe product projection, shop settings | Done |
 | 11 | Storefront browsing | Product grid, filters, product cards, wishlist | Done |
 | 12 | Cart & WhatsApp checkout | Persistent cart, structured order message, wa.me handoff | Done |
@@ -235,7 +235,7 @@
 **Goal:** Prove value in a real boutique.
 
 ### Activities
-- Train 2–5 staff on POS, stock edits, barcode/QR scanning and transaction references.
+- Train 2–5 staff on POS, stock edits, manufacturer barcode scanning and transaction references.
 - Run for two weeks.
 - Compare baseline and post-pilot figures.
 - Add the public storefront to the pilot only after Phase 13 checks pass.
@@ -250,9 +250,9 @@
 
 ## 11. Phase 9 — Scale (optional)
 
-**Status:** Partial. Barcode/QR labels and smart scan-to-fill are done; the remaining items are parked until after the storefront pilot.
+**Status:** Partial. Barcode-first labels and scan-to-fill are done; the remaining items are parked until after the storefront pilot.
 
-- **Done:** manufacturer barcodes, `SW1:` smart QR labels with legacy `SLAWN1:` decoding, scan-to-fill.
+- **Done:** manufacturer barcodes, EAN/UPC/Code 128 shelf labels, Code 128 receipt barcodes, GTIN-safe scan-to-fill, SKU fallback when a box has no barcode.
 - **Later:** purchase orders and suppliers.
 - **Later:** stock counts and cycle-count workflow beyond quick adjustments.
 - **Later:** GRA E-VAT integration if VAT-registered.

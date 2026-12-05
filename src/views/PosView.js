@@ -99,7 +99,12 @@ export default function PosView() {
     }
   };
 
-  const openReceipt = async (receiptNo) => {
+  const openReceipt = async (rawReceiptNo) => {
+    const receiptNo = String(rawReceiptNo ?? '').trim().toUpperCase();
+    if (!receiptNo) {
+      setScanFlash({ message: 'Scan or type a receipt barcode first.', tone: 'error' });
+      return;
+    }
     try {
       const sale = await apiGet(`/sales/receipt?no=${encodeURIComponent(receiptNo)}`);
       setReceiptData(sale);
@@ -315,11 +320,11 @@ export default function PosView() {
       <div className="pos-grid">
         <Card
           title="Products"
-          subtitle="Tap an item, type its code, or scan a barcode. Star pins favourites to the top."
+          subtitle="Tap an item, type its barcode or code, or scan the box. Star pins favourites to the top."
           actions={<Button variant="secondary" onClick={() => { setScannerMode('sale'); setShowScanner(true); }}>Scan with camera</Button>}
         >
           <form className="row" onSubmit={addCode}>
-            <Input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Item code" autoFocus aria-label="Item code" />
+            <Input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Barcode or item code" autoFocus aria-label="Barcode or item code" />
             <Button type="submit">Add</Button>
           </form>
 
@@ -557,10 +562,10 @@ export default function PosView() {
       )}
       {showScanner && (
         <ScannerModal
-          title={scannerMode === 'receipt' ? 'Scan a receipt QR code' : 'Scan items'}
+          title={scannerMode === 'receipt' ? 'Scan a receipt barcode' : 'Scan items'}
           hint={scannerMode === 'receipt'
-            ? 'Point the camera at the QR code on a printed receipt to open it.'
-            : 'Point the camera at a barcode or QR code. Each scan adds the item to the sale.'}
+            ? 'Point the camera at the barcode on a printed receipt to open it.'
+            : 'Point the camera at the manufacturer barcode on the shoe box. Each scan adds the item to the sale.'}
           onClose={() => setShowScanner(false)}
           onDetect={scannerMode === 'receipt'
             ? async (code) => { setShowScanner(false); await openReceipt(code); }

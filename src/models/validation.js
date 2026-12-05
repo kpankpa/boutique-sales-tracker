@@ -50,9 +50,11 @@ export function normalizeImageUrl(value) {
 
 export function normalizeBarcode(value) {
   if (value === undefined || value === null || String(value).trim() === '') return null;
-  const barcode = String(value).trim().toUpperCase();
+  // Barcodes never contain spaces. Stripping them also makes pasted GTINs and
+  // codes typed from a printed label tolerant of accidental gaps.
+  const barcode = String(value).trim().toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9][A-Z0-9\-_.]{2,63}$/.test(barcode)) {
-    throw new AppError('Barcode must be 3–64 characters: letters, digits, dashes, dots or underscores.');
+    throw new AppError('Barcode must be 3–64 characters: EAN/UPC digits, letters, dashes, dots or underscores.');
   }
   return barcode;
 }

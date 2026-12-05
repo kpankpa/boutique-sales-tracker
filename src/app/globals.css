@@ -1236,16 +1236,29 @@ a.btn:focus-visible {
   color: var(--brand-soft);
 }
 
-/* --- QR labels ---------------------------------------------------------- */
+/* --- Barcode labels ----------------------------------------------------- */
 
-.qr-code {
+.barcode-svg {
   display: block;
-  image-rendering: pixelated;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
 }
 
-.qr-placeholder {
-  background: repeating-linear-gradient(45deg, #eef3f0, #eef3f0 6px, #f8faf9 6px, #f8faf9 12px);
+.barcode-missing,
+.barcode-error {
+  display: inline-block;
+  padding: 6px 8px;
+  border: 1px dashed var(--line);
   border-radius: 6px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.label .barcode-svg {
+  width: 100%;
 }
 
 .label {
@@ -1349,12 +1362,16 @@ a.btn:focus-visible {
   letter-spacing: 0.02em;
 }
 
-.receipt-qr {
+.receipt-barcode {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   color: var(--ink-soft);
+}
+
+.receipt-barcode .barcode-svg {
+  max-width: 260px;
 }
 
 .receipt-foot {

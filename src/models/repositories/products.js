@@ -1,4 +1,5 @@
 import { database } from '../database';
+import { barcodeMatchValues } from '../barcode';
 
 const columns = 'id, sku, name, category, size, barcode, image_url, price, cost, active';
 
@@ -33,11 +34,16 @@ export async function findProductBySku(sku) {
 }
 
 export async function findProductByBarcode(barcode) {
+  const inputs = Array.isArray(barcode) ? barcode : [barcode];
+  const values = [...new Set(inputs.flatMap((value) => barcodeMatchValues(value)))];
+  if (!values.length) return null;
+
+  const placeholders = values.map(() => '?').join(', ');
   const result = await database.execute({
     sql: `SELECT id, sku, name, category, size, barcode, image_url, price, cost
           FROM products
-          WHERE barcode = ? AND active = 1`,
-    args: [barcode]
+          WHERE barcode IN (${placeholders}) AND active = 1`,
+    args: values
   });
   return result.rows[0] ?? null;
 }

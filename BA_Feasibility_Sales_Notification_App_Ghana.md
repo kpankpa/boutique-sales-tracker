@@ -226,7 +226,7 @@ A boutique with **GHS 50,000 monthly sales** and 3–10% shrinkage loses roughly
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Staff forget or refuse to enter sales | Data useless | PIN per staff, supervisor check, fewer than 3 fields per sale, daily reconciliation, positive incentives |
-| Fake or wrong item codes | Wrong stock/price | Validate against catalogue, scan barcodes/QR, flag unknown codes, audit log |
+| Fake or wrong item codes | Wrong stock/price | Validate against catalogue, scan manufacturer barcodes, flag unknown codes, audit log |
 | Notification fatigue → owner mutes alerts | Loss of visibility | Digest for routine sales; instant only for exceptions; quiet hours |
 | "Instant" delayed by offline/network | False expectation | Save locally, show "queued" status, SMS fallback, set SLA as "near-real-time when connected" |
 | Shared staff login | No accountability | Unique PINs, lock after 5 failed tries, named audit records |

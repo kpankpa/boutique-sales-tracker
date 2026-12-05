@@ -247,7 +247,7 @@ async function handle(request, context) {
       return ok(await recordSale(user, body));
     }
     if (key === 'sales/receipt' && method === 'GET') {
-      const receiptNo = String(request.nextUrl.searchParams.get('no') || '').trim();
+      const receiptNo = String(request.nextUrl.searchParams.get('no') || '').trim().toUpperCase();
       if (!receiptNo) return fail('Provide a receipt number.');
       const sale = await findSaleByReceipt(receiptNo, branchFilter(request, user));
       if (!sale) return fail('Receipt not found.', 404);

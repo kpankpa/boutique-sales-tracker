@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field, Input, Modal } from './ui';
 
-// Native BarcodeDetector format names.
-const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code'];
+// Native BarcodeDetector format names. QR codes are intentionally excluded:
+// sneaker boxes use manufacturer barcodes, not QR labels.
+const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar'];
 const SAME_CODE_COOLDOWN_MS = 2500;
 
 function cameraErrorMessage(error) {
@@ -42,7 +43,7 @@ function beep(audioRef) {
   }
 }
 
-export function ScannerModal({ title = 'Scan barcode or QR code', hint, onDetect, onClose }) {
+export function ScannerModal({ title = 'Scan barcode', hint, onDetect, onClose }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const controlsRef = useRef(null);
@@ -102,24 +103,32 @@ export function ScannerModal({ title = 'Scan barcode or QR code', hint, onDetect
         const track = stream.getVideoTracks()[0];
         if (track?.getCapabilities?.().torch) setTorchSupported(true);
 
+        let usingNativeDetector = false;
         if ('BarcodeDetector' in window) {
           const supported = await window.BarcodeDetector.getSupportedFormats().catch(() => []);
           const formats = NATIVE_FORMATS.filter((format) => supported.includes(format));
-          const detector = new window.BarcodeDetector(formats.length ? { formats } : {});
-          const tick = async () => {
-            if (cancelled) return;
-            try {
-              if (video.readyState >= 2) {
-                const codes = await detector.detect(video);
-                if (codes.length) handleCode(codes[0].rawValue);
+          if (formats.length) {
+            usingNativeDetector = true;
+            const detector = new window.BarcodeDetector({ formats });
+            const tick = async () => {
+              if (cancelled) return;
+              try {
+                if (video.readyState >= 2) {
+                  const codes = await detector.detect(video);
+                  // Never accept a stray QR code even if the browser reports it.
+                  const hit = codes.find((entry) => entry.format !== 'qr_code');
+                  if (hit) handleCode(hit.rawValue);
+                }
+              } catch {
+                // A bad frame should never stop the scan loop.
               }
-            } catch {
-              // A bad frame should never stop the scan loop.
-            }
-            if (!cancelled) timerRef.current = window.setTimeout(tick, 150);
-          };
-          tick();
-        } else {
+              if (!cancelled) timerRef.current = window.setTimeout(tick, 150);
+            };
+            tick();
+          }
+        }
+
+        if (!usingNativeDetector) {
           // Safari and older browsers: lazy-load the ZXing decoder.
           const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
             import('@zxing/browser'),
@@ -131,7 +140,7 @@ export function ScannerModal({ title = 'Scan barcode or QR code', hint, onDetect
           hints.set(DecodeHintType.POSSIBLE_FORMATS, [
             BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
             BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF,
-            BarcodeFormat.CODABAR, BarcodeFormat.QR_CODE
+            BarcodeFormat.CODABAR
           ]);
           const reader = new BrowserMultiFormatReader(hints);
           controlsRef.current = await reader.decodeFromStream(stream, video, (result) => {
@@ -190,7 +199,7 @@ export function ScannerModal({ title = 'Scan barcode or QR code', hint, onDetect
 
         <div className="row-between">
           <p className="muted scan-hint">
-            {hint || 'Point the camera at a barcode or QR code. Each scan is added straight away.'}
+            {hint || 'Point the camera at the barcode on the box or label. Each scan is added straight away.'}
           </p>
           {torchSupported && (
             <Button variant="secondary" onClick={toggleTorch} aria-pressed={torchOn}>
@@ -206,11 +215,11 @@ export function ScannerModal({ title = 'Scan barcode or QR code', hint, onDetect
         )}
 
         <form className="row" onSubmit={submitManual}>
-          <Field label="Or type the code">
+          <Field label="Or type the barcode" hint="Use the number printed under a damaged barcode.">
             <Input
               value={manualCode}
               onChange={(event) => setManualCode(event.target.value)}
-              placeholder="Barcode / item code"
+              placeholder="Barcode or item code"
               aria-label="Type a barcode or item code"
             />
           </Field>

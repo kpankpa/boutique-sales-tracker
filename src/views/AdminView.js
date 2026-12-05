@@ -11,10 +11,10 @@ import { money, dateTime } from './format';
 import { Badge, Button, Card, DataTable, Field, Input, Modal, Select, Shell } from './components/ui';
 import { ScannerModal } from './components/ScannerModal';
 import { ReceiptModal } from './components/ReceiptModal';
-import { QrCode } from './components/QrCode';
+import { Barcode } from './components/Barcode';
 import { ImagePicker } from './components/ImagePicker';
 import { Icon } from './components/Icon';
-import { decodeProductQr, productQrValue } from './productQr';
+import { productLabelBarcode } from '../models/barcode';
 
 const blankProduct = {
   name: '',
@@ -123,45 +123,28 @@ export default function AdminView() {
   };
 
   async function applyProductScan(rawCode) {
-    const code = String(rawCode || '').trim();
+    const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return;
     setProductScanStatus('');
     setProductScanError(false);
 
-    const smart = decodeProductQr(code);
-    const lookupCode = smart ? (smart.barcode || smart.sku) : code;
-    if (lookupCode) {
-      try {
-        const found = await apiGet(`/lookup?code=${encodeURIComponent(lookupCode)}`);
-        if (found?.id) {
-          fillProductForm(found, 'edit', `Found ${displayProductName(found.name, found.size)} (${found.sku}). The form is now in edit mode.`);
-          return;
-        }
-      } catch (failure) {
-        if (failure.code !== 'CODE_NOT_FOUND') {
-          setProductScanError(true);
-          setProductScanStatus(failure.message || 'Could not look up that code.');
-          if (!smart) return;
-        }
+    try {
+      const found = await apiGet(`/lookup?code=${encodeURIComponent(code)}`);
+      if (found?.id) {
+        fillProductForm(found, 'edit', `Found ${displayProductName(found.name, found.size)} (${found.sku}). The form is now in edit mode.`);
+        return;
       }
-    }
-
-    if (smart) {
-      fillProductForm({
-        sku: smart.sku,
-        name: smart.name,
-        category: smart.category,
-        size: smart.size,
-        barcode: smart.barcode,
-        price: smart.price,
-        cost: smart.cost
-      }, 'add', 'Filled from the QR label. Check the details, then save.');
-      return;
+    } catch (failure) {
+      if (failure.code !== 'CODE_NOT_FOUND') {
+        setProductScanError(true);
+        setProductScanStatus(failure.message || 'Could not look up that barcode.');
+        return;
+      }
     }
 
     setEditingProductId(null);
     setProduct((current) => ({ ...current, barcode: code }));
-    setProductScanStatus('No saved item matched that code. Barcode entered — add the details below.');
+    setProductScanStatus('No saved item matches that barcode. It is entered below — add the product details and save.');
   }
 
   const handleHardwareScan = (code, target) => {
@@ -247,6 +230,8 @@ export default function AdminView() {
       window.alert(failure.message || 'Receipt not found.');
     }
   };
+
+  const labelBarcode = labelProduct ? productLabelBarcode(labelProduct) : null;
 
   const deactivateCustomer = async (row) => {
     const confirmed = window.confirm(
@@ -415,7 +400,7 @@ export default function AdminView() {
             title={editingProductId ? 'Edit product' : 'Add product'}
             subtitle={editingProductId
               ? 'Prefilled from a scan. Change any detail and save; the item code stays the same here.'
-              : 'Scan a barcode or QR label to fill the form, or type the details below.'}
+              : 'Scan the manufacturer barcode on the box to fill the form, or type the details below.'}
             actions={editingProductId ? (
               <Button variant="ghost" onClick={() => {
                 setEditingProductId(null);
@@ -517,8 +502,8 @@ export default function AdminView() {
                     variant="secondary"
                     disabled={product.sizes.length > 0}
                     onClick={() => setScanTarget({
-                      title: 'Scan barcode or QR label',
-                      hint: 'Scan a code or QR label. Existing items open in edit mode; new QR labels fill the form.',
+                      title: 'Scan barcode',
+                      hint: 'Scan the manufacturer barcode on the box. Existing items open in edit mode; a new barcode fills the barcode field.',
                       apply: applyProductScan
                     })}
                   >
@@ -626,7 +611,7 @@ export default function AdminView() {
           </Card>
           <Card
             title="Products"
-            subtitle="Use Edit to change a product right in the table. Codes stay fixed to protect sales history. Label prints a QR shelf tag."
+            subtitle="Use Edit to change a product right in the table. Codes stay fixed to protect sales history. Label prints a barcode shelf tag from the box."
             actions={<Button variant="secondary" onClick={() => setShowLabelSheet(true)}>Print label sheet</Button>}
           >
             <DataTable
@@ -1241,13 +1226,22 @@ export default function AdminView() {
       {labelProduct && (
         <Modal title="Product label" onClose={() => setLabelProduct(null)}>
           <div className="print-area label">
-            <QrCode value={productQrValue(labelProduct)} size={150} alt={`QR code for ${labelProduct.sku}`} />
+            <Barcode
+              value={labelBarcode?.value}
+              format={labelBarcode?.format}
+              height={64}
+              width={2}
+              alt={`Barcode for ${labelProduct.sku}`}
+            />
             <strong>{displayProductName(labelProduct.name, labelProduct.size)}</strong>
             <span className="label-price">{money(labelProduct.price)}</span>
             <small>{labelProduct.sku}</small>
-            {labelProduct.barcode && <small>{labelProduct.barcode}</small>}
           </div>
-          <p className="muted no-print">The QR code carries the item code, name, size, category and prices. Scan it in Admin to refill the product form; any scanner can also read it at the till.</p>
+          <p className="muted no-print">
+            {labelBarcode?.source === 'manufacturer'
+              ? 'This shelf tag reprints the manufacturer barcode from the shoe box. Any barcode scanner reads it at the till or in Admin.'
+              : 'No manufacturer barcode is saved, so this tag prints a Code 128 barcode of the item code. Add the barcode from the box in the product form when you have it.'}
+          </p>
           <div className="row no-print">
             <Button onClick={() => window.print()}>Print label</Button>
             <Button variant="ghost" onClick={() => setLabelProduct(null)}>Close</Button>
@@ -1257,16 +1251,19 @@ export default function AdminView() {
 
       {showLabelSheet && (
         <Modal title={`Label sheet — ${filteredProducts.length} item${filteredProducts.length === 1 ? '' : 's'}`} onClose={() => setShowLabelSheet(false)}>
-          <p className="muted no-print">One label per item, using the current search filter. Print on A4 and cut along the gaps.</p>
+          <p className="muted no-print">One barcode label per item, using the current search filter. Manufacturer barcode where saved, otherwise a Code 128 item-code barcode. Print on A4 and cut along the gaps.</p>
           <div className="print-area label-sheet">
-            {filteredProducts.map((row) => (
-              <div className="label" key={row.id}>
-                <QrCode value={productQrValue(row)} size={90} alt={`QR code for ${row.sku}`} />
-                <strong>{displayProductName(row.name, row.size)}</strong>
-                <span className="label-price">{money(row.price)}</span>
-                <small>{row.sku}</small>
-              </div>
-            ))}
+            {filteredProducts.map((row) => {
+              const code = productLabelBarcode(row);
+              return (
+                <div className="label" key={row.id}>
+                  <Barcode value={code?.value} format={code?.format} height={44} width={1.5} alt={`Barcode for ${row.sku}`} />
+                  <strong>{displayProductName(row.name, row.size)}</strong>
+                  <span className="label-price">{money(row.price)}</span>
+                  <small>{row.sku}</small>
+                </div>
+              );
+            })}
             {!filteredProducts.length && <p className="muted">No products match the current filter.</p>}
           </div>
           <div className="row no-print">
@@ -1278,8 +1275,8 @@ export default function AdminView() {
 
       {showReceiptScanner && (
         <ScannerModal
-          title="Scan a receipt QR code"
-          hint="Point the camera at the QR code on a printed receipt to open it."
+          title="Scan a receipt barcode"
+          hint="Point the camera at the barcode on a printed receipt to open it."
           onClose={() => setShowReceiptScanner(false)}
           onDetect={async (code) => {
             setShowReceiptScanner(false);

@@ -3,7 +3,8 @@
 import { money, dateTime } from '../format';
 import { displayProductName } from '../../models/productOptions';
 import { Button, Modal } from './ui';
-import { QrCode } from './QrCode';
+import { Barcode } from './Barcode';
+import { receiptBarcode } from '../../models/barcode';
 
 // Accepts both the server receipt shape (snake_case, from /sales/receipt)
 // and the fresh-sale shape built by usePos after checkout.
@@ -19,6 +20,7 @@ export function ReceiptModal({ receipt, companyName = 'Sneakwise', onClose }) {
   const cashier = receipt.cashier_name ?? receipt.cashierName ?? '';
   const customer = receipt.customer_name ?? receipt.customerName ?? '';
   const createdAt = receipt.created_at ?? receipt.createdAt ?? new Date().toISOString();
+  const barcode = receiptBarcode(receiptNo);
 
   return (
     <Modal title={`Receipt ${receiptNo}`} onClose={onClose}>
@@ -69,10 +71,12 @@ export function ReceiptModal({ receipt, companyName = 'Sneakwise', onClose }) {
           {transactionRef && (<><span>Transaction ID</span><span className="receipt-ref">{transactionRef}</span></>)}
         </div>
 
-        <div className="receipt-qr">
-          <QrCode value={receiptNo} size={120} alt={`QR code for receipt ${receiptNo}`} />
-          <small>Scan to look up this receipt</small>
-        </div>
+        {barcode && (
+          <div className="receipt-barcode">
+            <Barcode value={barcode.value} format={barcode.format} height={52} width={1.7} alt={`Barcode for receipt ${receiptNo}`} />
+            <small>Scan the barcode to look up this receipt</small>
+          </div>
+        )}
 
         <p className="receipt-foot">Thank you for your purchase. Goods sold are subject to the store&apos;s return policy.</p>
       </div>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPost } from './api';
+import { barcodeMatchValues } from '../models/barcode';
 import { displayProductName } from '../models/productOptions';
 import {
   addQueuedSale,
@@ -161,13 +162,17 @@ export function usePos() {
 
   // Resolves a scanned/typed code: barcode first, then item code. Matches the
   // locally loaded catalogue first so scanning keeps working offline; falls
-  // back to the server for items added since this page loaded.
+  // back to the server for items added since this page loaded. GTIN variants
+  // (UPC-A with or without a leading zero) resolve to the same pair.
   const addByCode = async (rawCode) => {
     const code = String(rawCode ?? '').trim().toUpperCase();
     if (!code) return null;
 
-    let product = products.find((item) => item.barcode && String(item.barcode).toUpperCase() === code)
-      ?? products.find((item) => item.sku === code);
+    const barcodeCandidates = barcodeMatchValues(code);
+    let product = products.find((item) => (
+      item.barcode && barcodeCandidates.includes(String(item.barcode).trim().toUpperCase())
+    ))
+      ?? products.find((item) => String(item.sku ?? '').trim().toUpperCase() === code);
 
     if (!product && typeof navigator !== 'undefined' && navigator.onLine) {
       try {
