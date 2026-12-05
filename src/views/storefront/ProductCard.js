@@ -4,15 +4,25 @@ import { useEffect, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductDetailDrawer from './ProductDetailDrawer';
 import { money } from '../../viewmodels/storefront/cartMath';
-import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
-import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 
-export default function ProductCard({ product }) {
-  const { catalog, addToCart, toggleWishlist, isWishlisted } = useStorefront();
+export default function ProductCard({ group }) {
+  const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
+  const variants = group.variants;
+  const defaultVariant = group.primary || variants[0];
+  const [selectedId, setSelectedId] = useState(defaultVariant?.id);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const saved = isWishlisted(product.id);
+
+  const selected = variants.find((variant) => variant.id === selectedId) || defaultVariant;
+
+  // Reset the chosen size when the card is reused for a different style.
+  useEffect(() => {
+    setSelectedId((group.availableVariants[0] || group.variants[0])?.id);
+  }, [group.key]);
+
+  const imageUrl = selected?.imageUrl || group.imageUrl;
+  useEffect(() => { setImageFailed(false); }, [imageUrl]);
 
   useEffect(() => {
     if (!added) return undefined;
@@ -20,31 +30,35 @@ export default function ProductCard({ product }) {
     return () => window.clearTimeout(timer);
   }, [added]);
 
-  const supportUrl = buildWhatsappUrl(
-    catalog.whatsappNumber,
-    productSupportMessage(product, catalog.companyName)
-  );
+  if (!selected) return null;
 
-  const openSupport = () => {
-    trackShopEvent('support_click', {
-      productId: product.id,
-      category: product.category,
-      meta: { sku: product.sku, size: product.size || 'one-size', source: 'card' }
-    });
+  const savedIds = variants.filter((variant) => isWishlisted(variant.id)).map((variant) => variant.id);
+  const saved = savedIds.length > 0;
+  const toggleSaved = () => {
+    if (saved) {
+      savedIds.forEach((id) => toggleWishlist(id));
+      return;
+    }
+    // A wishlist entry is per style, so save every size that belongs to it.
+    variants.forEach((variant) => toggleWishlist(variant.id));
   };
 
-  const stockLabel = !product.available
+  const stockLabel = !selected.available
     ? 'Sold out'
-    : product.units <= 3
-      ? `Only ${product.units} left`
+    : selected.units <= 3
+      ? `Only ${selected.units} left`
       : 'Available';
+
+  const priceRange = group.minPrice !== group.maxPrice
+    ? `${money(group.minPrice)} – ${money(group.maxPrice)}`
+    : null;
 
   return (
     <>
       <article className="shop-product">
         <div className="shop-product-media">
-          {product.imageUrl && !imageFailed ? (
-            <img src={product.imageUrl} alt={product.name} onError={() => setImageFailed(true)} />
+          {imageUrl && !imageFailed ? (
+            <img src={imageUrl} alt={group.name} onError={() => setImageFailed(true)} />
           ) : (
             <div className="shop-product-placeholder" aria-hidden="true">👟</div>
           )}
@@ -52,54 +66,67 @@ export default function ProductCard({ product }) {
             type="button"
             className="shop-media-open"
             onClick={() => setDetailsOpen(true)}
-            aria-label={`View ${product.name} details and size guide`}
+            aria-label={`View ${group.name} details and size guide`}
           >
             <span>Quick view</span>
           </button>
           <button
             type="button"
             className={`shop-heart${saved ? ' active' : ''}`}
-            onClick={() => toggleWishlist(product.id)}
-            aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            onClick={toggleSaved}
+            aria-label={saved ? `Remove ${group.name} from wishlist` : `Save ${group.name} to wishlist`}
             aria-pressed={saved}
           >
             {saved ? '♥' : '♡'}
           </button>
-          <span className={`shop-stock${product.available ? '' : ' out'}`}>{stockLabel}</span>
+          <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel}</span>
         </div>
+
         <div className="shop-product-body">
-          <span className="shop-category">{product.categoryLabel}</span>
-          <h3><a href={`/shop/product/${product.id}`}>{product.name}</a></h3>
-          <p className="shop-size">{product.size ? `${product.sizeLabel}: ${product.size}` : 'One size'}</p>
-          <div className="shop-product-foot">
-            <strong>{money(product.price)}</strong>
-            <span className="shop-product-code">{product.sku}</span>
+          <span className="shop-category">{group.categoryLabel}</span>
+          <h3><a href={`/shop/product/${selected.id}`}>{group.name}</a></h3>
+          {priceRange && <span className="shop-price-range">{priceRange}</span>}
+
+          <div className="shop-card-sizes">
+            <span className="shop-card-size-label">
+              {group.sizeLabel || 'Size'}
+              {selected.size && <strong>{selected.size}</strong>}
+            </span>
+            <div className="shop-size-pills shop-size-pills-card" role="radiogroup" aria-label={`Select ${group.sizeLabel || 'size'} for ${group.name}`}>
+              {variants.map((variant) => (
+                <button
+                  key={variant.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={variant.id === selected.id}
+                  aria-label={`${variant.size || 'One size'}${variant.available ? '' : ', sold out'}`}
+                  className={`shop-size-pill shop-size-pill-card${variant.id === selected.id ? ' active' : ''}${variant.available ? '' : ' out'}`}
+                  onClick={() => setSelectedId(variant.id)}
+                >
+                  {variant.size || 'One'}
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div className="shop-product-foot">
+            <strong>{money(selected.price)}</strong>
+            <span className="shop-product-code">{selected.sku}</span>
+          </div>
+
           <div className="shop-product-actions">
             <button
               type="button"
               className="btn btn-primary shop-add"
-              onClick={() => setAdded(addToCart(product))}
-              disabled={!product.available}
+              onClick={() => setAdded(addToCart(selected))}
+              disabled={!selected.available}
             >
-              {!product.available ? 'Sold out' : added ? 'Added ✓' : 'Add to bag'}
+              {!selected.available ? 'Size sold out' : added ? 'Added ✓' : 'Add to bag'}
             </button>
-            {supportUrl && (
-              <a
-                className="btn shop-wa"
-                href={supportUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Ask about ${product.name}`}
-                onClick={openSupport}
-              >
-                Ask a question
-              </a>
-            )}
           </div>
         </div>
       </article>
-      {detailsOpen && <ProductDetailDrawer product={product} onClose={() => setDetailsOpen(false)} />}
+      {detailsOpen && <ProductDetailDrawer product={selected} onClose={() => setDetailsOpen(false)} />}
     </>
   );
 }

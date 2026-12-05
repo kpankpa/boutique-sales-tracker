@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductCard from './ProductCard';
+import { groupProducts, normalizeProductName } from '../../viewmodels/storefront/groupProducts';
 
 export default function ShopCatalogView() {
   const { catalog, loading, error } = useStorefront();
@@ -25,17 +26,22 @@ export default function ShopCatalogView() {
   }, [catalog.products, category]);
 
   const products = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const rows = catalog.products.filter((product) => {
-      if (category !== 'all' && product.category !== category) return false;
-      if (size !== 'all' && product.size !== size) return false;
+    const q = normalizeProductName(search);
+    const groups = groupProducts(catalog.products).filter((group) => {
+      if (category !== 'all' && group.category !== category) return false;
+      if (size !== 'all' && !group.variants.some((variant) => variant.size === size)) return false;
       if (!q) return true;
-      return [product.name, product.sku, product.categoryLabel, product.size]
-        .some((value) => String(value || '').toLowerCase().includes(q));
+      return [
+        group.name,
+        group.categoryLabel,
+        group.sizeLabel,
+        ...group.variants.map((variant) => variant.sku),
+        ...group.variants.map((variant) => variant.size)
+      ].some((value) => normalizeProductName(value).includes(q));
     });
-    if (sort === 'price-asc') return [...rows].sort((a, b) => a.price - b.price);
-    if (sort === 'price-desc') return [...rows].sort((a, b) => b.price - a.price);
-    return rows;
+    if (sort === 'price-asc') return [...groups].sort((a, b) => a.minPrice - b.minPrice);
+    if (sort === 'price-desc') return [...groups].sort((a, b) => b.maxPrice - a.maxPrice);
+    return groups;
   }, [catalog.products, search, category, size, sort]);
 
   const selectCategory = (id) => {
@@ -51,8 +57,8 @@ export default function ShopCatalogView() {
           <span className="shop-eyebrow">Sneakwise · Ghana</span>
           <h1>Fresh pairs. Straight to your door.</h1>
           <p>
-            Browse the latest sneakers and slides. Choose your size, build a bag and
-            pay securely online — no account needed.
+            Browse the latest sneakers and slides. Pick your exact size on the card,
+            build a bag and pay securely online — no account needed.
           </p>
           <div className="shop-hero-actions">
             <a className="btn btn-primary" href="#pairs">Shop the collection</a>
@@ -113,7 +119,7 @@ export default function ShopCatalogView() {
       </section>
 
       <div className="shop-result-line">
-        <strong>{loading ? 'Loading pairs…' : `${products.length} ${products.length === 1 ? 'pair' : 'pairs'}`}</strong>
+        <strong>{loading ? 'Loading pairs…' : `${products.length} ${products.length === 1 ? 'style' : 'styles'}`}</strong>
         <span>Prices in GH₵ · secure online checkout</span>
       </div>
 
@@ -129,8 +135,8 @@ export default function ShopCatalogView() {
         </div>
       ) : (
         <section className="shop-product-grid" aria-label="Products">
-          {(loading ? Array.from({ length: 6 }) : products).map((product, index) => product
-            ? <ProductCard key={product.id} product={product} />
+          {(loading ? Array.from({ length: 6 }) : products).map((group, index) => group
+            ? <ProductCard key={group.key} group={group} />
             : <div className="shop-product shop-skeleton" key={`skeleton-${index}`} />)}
         </section>
       )}

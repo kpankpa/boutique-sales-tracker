@@ -1,11 +1,16 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductCard from './ProductCard';
+import { groupProducts } from '../../viewmodels/storefront/groupProducts';
 
 export default function WishlistView() {
   const { catalog, wishlist, loading } = useStorefront();
-  const saved = catalog.products.filter((product) => wishlist.includes(product.id));
+  const saved = useMemo(
+    () => groupProducts(catalog.products.filter((product) => wishlist.includes(product.id))),
+    [catalog.products, wishlist]
+  );
 
   if (!loading && saved.length === 0) {
     return (
@@ -25,10 +30,10 @@ export default function WishlistView() {
           <span className="shop-eyebrow">Saved for later</span>
           <h1>Your wishlist</h1>
         </div>
-        <span className="muted">{saved.length} {saved.length === 1 ? 'pair' : 'pairs'}</span>
+        <span className="muted">{saved.length} {saved.length === 1 ? 'style' : 'styles'}</span>
       </div>
       <section className="shop-product-grid" aria-label="Wishlist">
-        {saved.map((product) => <ProductCard key={product.id} product={product} />)}
+        {saved.map((group) => <ProductCard key={group.key} group={group} />)}
       </section>
     </div>
   );

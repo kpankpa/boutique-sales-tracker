@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import { Field, Input } from '../components/ui';
 import { money, deliveryFeeOf, deliveryNeedsAddress } from '../../viewmodels/storefront/cartMath';
-import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 import { apiPost } from '../../viewmodels/api';
 
@@ -105,8 +104,6 @@ export default function CheckoutView() {
     }
   };
 
-  const supportUrl = buildWhatsappUrl(catalog.whatsappNumber, generalSupportMessage(catalog.companyName));
-
   if (cart.length === 0) {
     return (
       <section className="shop-panel shop-empty">
@@ -198,14 +195,9 @@ export default function CheckoutView() {
         </div>
 
         <div className="shop-checkout-actions">
-          <button type="button" className="btn btn-primary shop-whatsapp" onClick={pay} disabled={submitting || !revalidated || !paymentsReady}>
+          <button type="button" className="btn btn-primary shop-pay-button" onClick={pay} disabled={submitting || !revalidated || !paymentsReady}>
             {submitting ? 'Opening Paystack…' : `Pay ${money(total)} with Paystack`}
           </button>
-          {supportUrl && (
-            <a className="btn btn-secondary" href={supportUrl} target="_blank" rel="noopener noreferrer">
-              Chat with us
-            </a>
-          )}
         </div>
 
         {!revalidated && (

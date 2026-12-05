@@ -229,13 +229,20 @@ export async function getShopProduct(productId) {
   const product = catalog.products.find((row) => row.id === id);
   if (!product) return null;
 
+  // Group sizes the same way the storefront cards do: one style per name +
+  // category, ignoring case and spacing differences in the product name.
+  const normalizeName = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const styleKey = (row) => `${String(row.category ?? '')}::${normalizeName(row.name)}`;
+  const productStyle = styleKey(product);
+
   const variants = catalog.products
-    .filter((row) => row.name === product.name && row.category === product.category)
+    .filter((row) => styleKey(row) === productStyle)
     .sort((a, b) => String(a.size || '').localeCompare(String(b.size || ''), undefined, { numeric: true }));
 
   const priceBand = Math.floor(product.price / 100);
+  const seenStyles = new Set();
   const recommendations = catalog.products
-    .filter((row) => row.id !== product.id)
+    .filter((row) => styleKey(row) !== productStyle)
     .map((row) => ({
       product: row,
       score: (row.category === product.category ? 4 : 0)
@@ -248,6 +255,12 @@ export async function getShopProduct(productId) {
       || String(a.product.name).localeCompare(String(b.product.name))
       || a.product.id - b.product.id
     ))
+    .filter((entry) => {
+      const key = styleKey(entry.product);
+      if (seenStyles.has(key)) return false;
+      seenStyles.add(key);
+      return true;
+    })
     .slice(0, 4)
     .map((entry) => entry.product);
 

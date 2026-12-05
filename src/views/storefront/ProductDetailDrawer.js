@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import { money } from '../../viewmodels/storefront/cartMath';
-import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
+import { variantsForProduct } from '../../viewmodels/storefront/groupProducts';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 
 export default function ProductDetailDrawer({ product, onClose }) {
@@ -11,14 +11,18 @@ export default function ProductDetailDrawer({ product, onClose }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [added, setAdded] = useState(false);
 
-  const variants = useMemo(() => catalog.products
-    .filter((row) => row.name === product.name && row.category === product.category)
-    .sort((a, b) => String(a.size || '').localeCompare(String(b.size || ''), undefined, { numeric: true })),
-  [catalog.products, product.name, product.category]);
+  const variants = useMemo(
+    () => variantsForProduct(catalog.products, product),
+    [catalog.products, product]
+  );
 
   const [selectedId, setSelectedId] = useState(product.id);
   useEffect(() => { setSelectedId(product.id); }, [product.id]);
-  const selected = variants.find((row) => row.id === selectedId) || product;
+  const selected = variants.find((row) => row.id === selectedId)
+    || variants.find((row) => row.size === product.size)
+    || product;
+
+  useEffect(() => { setImageFailed(false); }, [selected.imageUrl]);
 
   useEffect(() => {
     trackShopEvent('product_open', {
@@ -39,19 +43,6 @@ export default function ProductDetailDrawer({ product, onClose }) {
     const timer = window.setTimeout(() => setAdded(false), 1600);
     return () => window.clearTimeout(timer);
   }, [added]);
-
-  const supportUrl = buildWhatsappUrl(
-    catalog.whatsappNumber,
-    productSupportMessage(selected, catalog.companyName)
-  );
-
-  const openSupport = () => {
-    trackShopEvent('support_click', {
-      productId: selected.id,
-      category: selected.category,
-      meta: { sku: selected.sku, source: 'drawer' }
-    });
-  };
 
   const stockLabel = !selected.available
     ? 'Sold out'
@@ -89,8 +80,8 @@ export default function ProductDetailDrawer({ product, onClose }) {
                     key={variant.id}
                     type="button"
                     role="radio"
-                    aria-checked={variant.id === selectedId}
-                    className={`shop-size-pill${variant.id === selectedId ? ' active' : ''}${!variant.available ? ' out' : ''}`}
+                    aria-checked={variant.id === selected.id}
+                    className={`shop-size-pill${variant.id === selected.id ? ' active' : ''}${!variant.available ? ' out' : ''}`}
                     onClick={() => setSelectedId(variant.id)}
                   >
                     <span>{variant.size || 'One size'}</span>
@@ -110,11 +101,6 @@ export default function ProductDetailDrawer({ product, onClose }) {
             >
               {!selected.available ? 'Sold out' : added ? 'Added ✓' : 'Add to bag'}
             </button>
-            {supportUrl && (
-              <a className="btn shop-wa" href={supportUrl} target="_blank" rel="noopener noreferrer" onClick={openSupport}>
-                Ask about this pair
-              </a>
-            )}
           </div>
 
           <a className="pdp-full-link" href={`/shop/product/${selected.id}`}>

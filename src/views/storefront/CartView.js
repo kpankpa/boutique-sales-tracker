@@ -2,11 +2,9 @@
 
 import { useStorefront } from './StorefrontProvider';
 import { money } from '../../viewmodels/storefront/cartMath';
-import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 
 export default function CartView() {
-  const { catalog, cart, subtotal, updateQty, removeFromCart } = useStorefront();
-  const supportUrl = buildWhatsappUrl(catalog.whatsappNumber, generalSupportMessage(catalog.companyName));
+  const { cart, subtotal, updateQty, removeFromCart } = useStorefront();
 
   if (cart.length === 0) {
     return (
@@ -87,11 +85,6 @@ export default function CartView() {
         <a className="btn btn-primary shop-checkout-link" href="/shop/checkout">
           Continue to secure checkout
         </a>
-        {supportUrl && (
-          <a className="btn btn-ghost shop-checkout-link" href={supportUrl} target="_blank" rel="noopener noreferrer">
-            Ask a question
-          </a>
-        )}
         <p className="muted">
           Checkout is handled by Paystack. Stock is confirmed again when you pay,
           so the pair you choose is the pair you get.

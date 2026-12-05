@@ -1940,9 +1940,51 @@ a.btn:focus-visible {
   letter-spacing: 0.02em;
 }
 
+.shop-price-range {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shop-card-sizes {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.shop-card-size-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shop-card-size-label strong {
+  color: var(--brand-dark);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.shop-size-pills-card {
+  gap: 5px;
+}
+
+.shop-size-pill-card {
+  min-width: 34px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.1;
+}
+
 .shop-product-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 12px;
 }
@@ -2194,6 +2236,12 @@ a.btn:focus-visible {
   border-color: #0e6f64;
 }
 
+.shop-pay-button {
+  flex: 1 1 100%;
+  justify-content: center;
+  min-height: 46px;
+}
+
 .shop-preview-lines {
   display: flex;
   flex-direction: column;
@@ -2292,7 +2340,7 @@ a.btn:focus-visible {
 .shop-size-pill.active { background: var(--brand-tint); border-color: var(--brand); color: var(--brand-dark); }
 .shop-size-pill.out { opacity: 0.55; }
 .shop-size-pill small { display: block; font-size: 10px; font-weight: 500; }
-.shop-drawer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shop-drawer-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .shop-drawer-actions .btn { justify-content: center; }
 .shop-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .shop-trust div { padding: 12px; border-radius: 12px; background: var(--canvas); display: grid; gap: 2px; font-size: 12px; }
@@ -2490,7 +2538,7 @@ a.btn:focus-visible {
   text-transform: uppercase;
   color: var(--ink-soft);
 }
-.pdp-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; }
+.pdp-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .pdp-actions .btn { justify-content: center; }
 .pdp-full-link {
   justify-self: start;

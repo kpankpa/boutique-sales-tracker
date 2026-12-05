@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet } from '../../viewmodels/api';
 import { useStorefront } from './StorefrontProvider';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 import { money } from '../../viewmodels/storefront/cartMath';
-import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
+import { dedupeBySize } from '../../viewmodels/storefront/groupProducts';
 
 function stockLabel(product) {
   if (!product?.available) return 'Sold out';
@@ -13,7 +13,7 @@ function stockLabel(product) {
 }
 
 export default function ProductDetailView({ productId }) {
-  const { catalog, addToCart, toggleWishlist, isWishlisted } = useStorefront();
+  const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(Number(productId));
@@ -37,8 +37,14 @@ export default function ProductDetailView({ productId }) {
     return () => { active = false; };
   }, [productId]);
 
-  const variants = detail?.variants?.length ? detail.variants : detail?.product ? [detail.product] : [];
-  const selected = variants.find((row) => row.id === selectedId) || detail?.product || null;
+  const variants = useMemo(() => {
+    const rows = detail?.variants?.length ? detail.variants : detail?.product ? [detail.product] : [];
+    return dedupeBySize(rows);
+  }, [detail]);
+  const selected = variants.find((row) => row.id === selectedId)
+    || variants.find((row) => row.size === detail?.product?.size)
+    || detail?.product
+    || null;
 
   useEffect(() => {
     if (!selected || !detail) return;
@@ -57,21 +63,6 @@ export default function ProductDetailView({ productId }) {
     const timer = window.setTimeout(() => setAdded(false), 1600);
     return () => window.clearTimeout(timer);
   }, [added]);
-
-  const supportUrl = selected
-    ? buildWhatsappUrl(
-      detail?.whatsappNumber || catalog.whatsappNumber,
-      productSupportMessage(selected, detail?.companyName || catalog.companyName)
-    )
-    : null;
-
-  const openSupport = () => {
-    trackShopEvent('support_click', {
-      productId: selected?.id,
-      category: selected?.category,
-      meta: { sku: selected?.sku, size: selected?.size || 'one-size', source: 'detail' }
-    });
-  };
 
   const trackRecommendation = (product) => {
     trackShopEvent('product_open', {
@@ -154,8 +145,8 @@ export default function ProductDetailView({ productId }) {
                     key={variant.id}
                     type="button"
                     role="radio"
-                    aria-checked={variant.id === selectedId}
-                    className={`shop-size-pill${variant.id === selectedId ? ' active' : ''}${!variant.available ? ' out' : ''}`}
+                    aria-checked={variant.id === selected.id}
+                    className={`shop-size-pill${variant.id === selected.id ? ' active' : ''}${!variant.available ? ' out' : ''}`}
                     onClick={() => setSelectedId(variant.id)}
                   >
                     <span>{variant.size || 'One size'}</span>
@@ -175,11 +166,6 @@ export default function ProductDetailView({ productId }) {
             >
               {!selected.available ? 'Sold out' : added ? 'Added to bag ✓' : 'Add to bag'}
             </button>
-            {supportUrl && (
-              <a className="btn shop-wa" href={supportUrl} target="_blank" rel="noopener noreferrer" onClick={openSupport}>
-                Ask about this pair
-              </a>
-            )}
             <a className="btn btn-ghost" href="/shop/cart">View bag</a>
           </div>
 
