@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import { Field, Input } from '../components/ui';
-import { money, deliveryFeeOf } from '../../viewmodels/storefront/cartMath';
+import { money, deliveryFeeOf, deliveryNeedsAddress } from '../../viewmodels/storefront/cartMath';
 import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 import { apiPost } from '../../viewmodels/api';
@@ -13,6 +13,7 @@ const blankForm = {
   phone: '',
   email: '',
   delivery: '',
+  address: '',
   note: ''
 };
 
@@ -59,6 +60,7 @@ export default function CheckoutView() {
   const deliveryFee = deliveryFeeOf(selectedDelivery);
   const total = Number((subtotal + deliveryFee).toFixed(2));
   const paymentsReady = Boolean(catalog.paymentsEnabled);
+  const needsAddress = Boolean(selectedDelivery && deliveryNeedsAddress(selectedDelivery));
 
   const nameError = form.name.trim().length < 2 ? 'Enter your name.' : '';
   const phoneDigits = form.phone.replace(/\D/g, '');
@@ -66,11 +68,15 @@ export default function CheckoutView() {
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   const emailError = emailValid ? '' : 'Enter a valid email for your receipt.';
   const deliveryError = selectedDelivery ? '' : 'Choose how you want to receive the order.';
+  const addressError = needsAddress && form.address.trim().length < 8
+    ? 'Enter the delivery address (house or office, street, area and city).'
+    : '';
   const valid = cart.length > 0
     && !nameError
     && !phoneError
     && !emailError
     && !deliveryError
+    && !addressError
     && revalidated
     && paymentsReady;
 
@@ -85,6 +91,7 @@ export default function CheckoutView() {
       const result = await apiPost('/shop/checkout', {
         customer: { name: form.name, phone: form.phone, email: form.email },
         deliveryOption: selectedDelivery.label,
+        deliveryAddress: form.address,
         note: form.note,
         items: cart.map((item) => ({ sku: item.sku, qty: item.qty }))
       });
@@ -159,6 +166,25 @@ export default function CheckoutView() {
             {attempted && deliveryError && <small className="shop-field-error">{deliveryError}</small>}
           </fieldset>
 
+          <Field
+            label={needsAddress ? 'Delivery address' : 'Address (optional for pickup)'}
+            required={needsAddress}
+            error={attempted ? addressError : ''}
+            hint={needsAddress
+              ? 'House or office, street, area and city. Add a landmark if it helps the rider.'
+              : 'Pickup orders do not need an address.'}
+          >
+            <textarea
+              className="input shop-textarea"
+              value={form.address}
+              onChange={(event) => setField('address', event.target.value)}
+              placeholder="e.g. 12 Oxford Street, Osu, Accra — blue gate beside the pharmacy"
+              maxLength={240}
+              rows={2}
+              required={needsAddress}
+            />
+          </Field>
+
           <Field label="Anything else?" hint="Optional note for Sneakwise. Never enter card or MoMo PIN details here.">
             <textarea
               className="input shop-textarea"
@@ -197,6 +223,8 @@ export default function CheckoutView() {
         <p className="muted shop-pay-note">
           You will be redirected to Paystack to pay securely by card, mobile money or bank.
           Sneakwise only records the sale after Paystack confirms the payment.
+          By paying you agree to the delivery choice and fee shown above. If a pair sells out
+          before your payment settles, we will contact you to swap or refund it.
         </p>
       </section>
 

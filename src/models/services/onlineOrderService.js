@@ -52,6 +52,24 @@ function normalizePhone(value) {
   return phone;
 }
 
+// Pickup/collection choices do not need a street address; every other
+// delivery choice does. Labels are owner-configurable, so match the common
+// wording rather than a fixed list.
+function deliveryNeedsAddress(label) {
+  return !/pick\s*up|pickup|collect|in[- ]?store|boutique/i.test(String(label || ''));
+}
+
+function normalizeDeliveryAddress(value, deliveryLabel) {
+  const address = cleanText(value, 240);
+  if (deliveryNeedsAddress(deliveryLabel) && address.length < 8) {
+    throw new AppError(
+      'Enter the delivery address (house or office, street, area and city).',
+      'INVALID_CHECKOUT'
+    );
+  }
+  return address || null;
+}
+
 function makeOrderReference(now = new Date()) {
   const date = [
     String(now.getUTCFullYear()).slice(-2),
@@ -198,6 +216,7 @@ async function summarizeOrder(order) {
     total: Number(order.total) || 0,
     currency: order.currency || CURRENCY,
     deliveryOption: order.delivery_option,
+    deliveryAddress: order.delivery_address || null,
     customerName: order.customer_name,
     createdAt: order.created_at,
     paidAt: order.paid_at || null,
@@ -245,6 +264,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
   if (!delivery) {
     throw new AppError('Choose a delivery option.', 'INVALID_CHECKOUT');
   }
+  const deliveryAddress = normalizeDeliveryAddress(input.deliveryAddress, delivery.label);
 
   const branch = await resolveFulfilmentBranch(settings);
   const requested = normalizeItems(input.items);
@@ -294,6 +314,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
     customerPhone,
     customerEmail,
     deliveryOption: delivery.label,
+    deliveryAddress,
     deliveryFee,
     note,
     subtotal,
@@ -435,6 +456,46 @@ export async function fulfilPaidOrder(reference) {
 
 export async function listAdminOnlineOrders() {
   return listOnlineOrders({ limit: 200 });
+}
+
+// Full record for the Admin → Online orders detail panel. Customer contact
+// details and the delivery address stay inside the authenticated admin area.
+export async function getAdminOnlineOrderDetail(reference) {
+  const cleanReference = String(reference ?? '').trim();
+  if (!cleanReference) throw new AppError('Provide an order reference.', 'INVALID_CHECKOUT');
+  const order = await findOnlineOrderWithLines(cleanReference);
+  if (!order) throw new AppError('Order not found.', 'ORDER_NOT_FOUND');
+  return {
+    ...(await summarizeOrder(order)),
+    customerEmail: order.customer_email,
+    customerPhone: order.customer_phone,
+    note: order.note || null,
+    paymentReference: order.payment_reference || null,
+    branchName: order.branch_name || null,
+    updatedAt: order.updated_at || null
+  };
+}
+
+// Customer-facing tracking. The random order reference is matched with the
+// email used at checkout so an order cannot be read from a guessed reference.
+export async function lookupOnlineOrder(reference, email) {
+  const cleanReference = String(reference ?? '').trim();
+  if (!cleanReference) throw new AppError('Enter the order reference.', 'INVALID_CHECKOUT');
+  let cleanEmail;
+  try {
+    cleanEmail = normalizeEmail(email);
+  } catch {
+    throw new AppError('Enter the email used at checkout.', 'INVALID_CHECKOUT');
+  }
+
+  const order = await findOnlineOrderWithLines(cleanReference);
+  const owner = String(order?.customer_email || '').trim().toLowerCase();
+  if (!order || owner !== cleanEmail) {
+    throw new AppError('No order matches that reference and email.', 'ORDER_NOT_FOUND');
+  }
+
+  const { receipt, ...safe } = await summarizeOrder(order);
+  return safe;
 }
 
 export async function handlePaystackWebhook(rawBody, signature) {

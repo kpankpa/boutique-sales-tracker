@@ -12,7 +12,7 @@ const steps = [
   },
   {
     title: 'Open Admin → Online orders',
-    body: 'Each paid order shows its Paystack reference, receipt number and delivery choice. A fulfilled order has already reduced stock in the fulfilment branch.'
+    body: 'Each paid order shows its Paystack reference, receipt number and delivery choice. Use Details to see the phone, email, delivery address, note and line items. A fulfilled order has already reduced stock in the fulfilment branch.'
   },
   {
     title: 'Pick the exact pair',
@@ -24,7 +24,7 @@ const steps = [
   },
   {
     title: 'Hand over or dispatch',
-    body: 'Confirm the customer name, phone and delivery option. Pack the receipt, then send the customer their order reference or receipt for tracking.'
+    body: 'Confirm the customer name, phone, delivery option and address. Pack the receipt, then send the customer their order reference or receipt. Customers can track the order at /shop/track with their reference and email.'
   }
 ];
 

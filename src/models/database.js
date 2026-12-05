@@ -302,6 +302,7 @@ const schema = [
     customer_phone TEXT NOT NULL,
     customer_email TEXT NOT NULL,
     delivery_option TEXT NOT NULL,
+    delivery_address TEXT,
     delivery_fee REAL NOT NULL DEFAULT 0,
     note TEXT,
     subtotal REAL NOT NULL,
@@ -366,6 +367,14 @@ export async function createSchema() {
     await database.execute(
       `ALTER TABLE sales ADD COLUMN delivery_fee ${isPostgres ? 'DOUBLE PRECISION' : 'REAL'} NOT NULL DEFAULT 0`
     );
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
+
+  // Online orders collect a delivery address for courier orders. Pickup orders
+  // may leave it empty, so the migration stays nullable.
+  try {
+    await database.execute('ALTER TABLE online_orders ADD COLUMN delivery_address TEXT');
   } catch (error) {
     if (!isDuplicateColumn(error)) throw error;
   }

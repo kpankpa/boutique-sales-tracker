@@ -36,11 +36,14 @@ import { getShopCatalog, getShopProduct, getShopSettings, updateShopSettings } f
 import { getShopAnalytics, recordShopEvent } from '../../../models/services/shopAnalyticsService';
 import {
   fulfilPaidOrder,
+  getAdminOnlineOrderDetail,
   handlePaystackWebhook,
   listAdminOnlineOrders,
+  lookupOnlineOrder,
   startOnlineCheckout,
   verifyAndFulfilOnlineOrder
 } from '../../../models/services/onlineOrderService';
+import { enforceRateLimit } from '../../../models/services/rateLimit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -149,10 +152,17 @@ async function handle(request, context) {
       return detail ? ok(detail) : fail('Product not found.', 404);
     }
     if (key === 'shop/events' && method === 'POST') {
+      enforceRateLimit(request, 'shop-events', { limit: 120, windowMs: 60 * 1000 });
       const body = await request.json().catch(() => ({}));
       return ok(await recordShopEvent(body));
     }
+    if (key === 'shop/order/lookup' && method === 'POST') {
+      enforceRateLimit(request, 'shop-lookup', { limit: 30, windowMs: 10 * 60 * 1000 });
+      const body = await request.json().catch(() => ({}));
+      return ok(await lookupOnlineOrder(body.reference, body.email));
+    }
     if (key === 'shop/checkout' && method === 'POST') {
+      enforceRateLimit(request, 'shop-checkout', { limit: 40, windowMs: 10 * 60 * 1000 });
       const body = await request.json().catch(() => ({}));
       const configured = String(process.env.APP_URL || '').trim();
       const origin = configured ? configured.replace(/\/+$/, '') : new URL(request.url).origin;
@@ -354,6 +364,12 @@ async function handle(request, context) {
       if (denied) return denied;
       return ok(await listAdminOnlineOrders());
     }
+    if (key === 'shop/orders/detail' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const reference = new URL(request.url).searchParams.get('reference') || '';
+      return ok(await getAdminOnlineOrderDetail(reference));
+    }
     if (key === 'shop/orders/fulfil' && method === 'POST') {
       const denied = requireAdmin(user);
       if (denied) return denied;
@@ -364,12 +380,15 @@ async function handle(request, context) {
     return fail('Endpoint not found.', 404);
   } catch (failure) {
     if (failure instanceof AppError) {
-      const locked = failure.code === 'LOGIN_LOCKED';
+      const limited = failure.code === 'LOGIN_LOCKED' || failure.code === 'RATE_LIMITED';
+      const retryAfter = failure.code === 'RATE_LIMITED'
+        ? Math.max(1, Number(failure.details?.retryAfter) || 60)
+        : 900;
       return fail(
         failure.message,
-        locked ? 429 : 400,
+        limited ? 429 : 400,
         { code: failure.code, details: failure.details },
-        locked ? { 'Retry-After': '900' } : {}
+        limited ? { 'Retry-After': String(retryAfter) } : {}
       );
     }
     console.error(`[api] ${method} /api/${key}`, failure);

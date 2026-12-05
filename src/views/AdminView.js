@@ -63,6 +63,11 @@ export default function AdminView() {
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
   const [search, setSearch] = useState('');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [orderDetail, setOrderDetail] = useState(null);
+  const [orderDetailLoading, setOrderDetailLoading] = useState(false);
+  const [orderDetailError, setOrderDetailError] = useState('');
   const [scanTarget, setScanTarget] = useState(null);
   const [labelProduct, setLabelProduct] = useState(null);
   const [showLabelSheet, setShowLabelSheet] = useState(false);
@@ -73,6 +78,10 @@ export default function AdminView() {
 
   useEffect(() => {
     setSearch('');
+    setOrderQuery('');
+    setOrderStatusFilter('all');
+    setOrderDetail(null);
+    setOrderDetailError('');
     setStockBranchId('');
     setStockFormError('');
   }, [admin.tab]);
@@ -201,6 +210,16 @@ export default function AdminView() {
   const filteredBranches = admin.branches.filter((row) => match(row.name, row.code));
   const filteredOutbox = admin.outbox.filter((row) => match(row.event_type, row.status, row.payload));
   const filteredAudit = admin.audit.filter((row) => match(row.action, row.entity, row.actor_name, row.details));
+  const orderQ = orderQuery.trim().toLowerCase();
+  const filteredOnlineOrders = admin.onlineOrders.filter((row) => {
+    const statusMatches = orderStatusFilter === 'all'
+      || (orderStatusFilter === 'needs_action' ? row.needsAction : row.status === orderStatusFilter);
+    if (!statusMatches) return false;
+    if (!orderQ) return true;
+    return [row.reference, row.customer_name, row.customer_phone, row.customer_email, row.receipt_no, row.delivery_option]
+      .some((value) => String(value ?? '').toLowerCase().includes(orderQ));
+  });
+  const needsActionCount = admin.onlineOrders.filter((row) => row.needsAction).length;
   const analyticsByName = (name) => admin.analytics?.totals?.find((row) => row.eventName === name)?.events || 0;
 
   const toggleSize = (size) => {
@@ -241,6 +260,25 @@ export default function AdminView() {
     } catch (failure) {
       window.alert(failure.message || 'Receipt not found.');
     }
+  };
+
+  const openOrderDetail = async (row) => {
+    setOrderDetail({ ...row, lines: row.lines || [] });
+    setOrderDetailLoading(true);
+    setOrderDetailError('');
+    try {
+      const detail = await apiGet(`/shop/orders/detail?reference=${encodeURIComponent(row.reference)}`);
+      setOrderDetail(detail);
+    } catch (failure) {
+      setOrderDetailError(failure.message || 'Could not load this order.');
+    } finally {
+      setOrderDetailLoading(false);
+    }
+  };
+
+  const retryOrderFromDetail = async (reference) => {
+    const done = await admin.fulfillOnlineOrder(reference);
+    if (done) await openOrderDetail({ reference });
   };
 
   const labelBarcode = labelProduct ? productLabelBarcode(labelProduct) : null;
@@ -936,8 +974,31 @@ export default function AdminView() {
       {admin.tab === 'Online orders' && (
         <div className="stack">
           <Card
-            title="Paid online orders"
+            title="Online orders"
             subtitle="Orders paid through Paystack appear here. When payment succeeds, stock is reduced and a receipt is created automatically. If stock changed after payment, retry fulfilment so the sale is recorded."
+            actions={(
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Input
+                  value={orderQuery}
+                  onChange={(event) => setOrderQuery(event.target.value)}
+                  placeholder="Search reference, name or phone"
+                  aria-label="Search online orders"
+                  style={{ minWidth: 200 }}
+                />
+                <Select
+                  value={orderStatusFilter}
+                  onChange={(event) => setOrderStatusFilter(event.target.value)}
+                  aria-label="Filter online orders by status"
+                  style={{ minWidth: 150 }}
+                >
+                  <option value="all">All orders</option>
+                  <option value="needs_action">Needs action{needsActionCount ? ` (${needsActionCount})` : ''}</option>
+                  <option value="paid">Paid</option>
+                  <option value="pending">Pending</option>
+                  <option value="failed">Failed</option>
+                </Select>
+              </div>
+            )}
           >
             <DataTable
               sortable
@@ -961,15 +1022,20 @@ export default function AdminView() {
                 {
                   key: 'actions',
                   label: '',
-                  render: (row) => (row.needsAction ? (
-                    <Button variant="secondary" onClick={() => admin.fulfillOnlineOrder(row.reference)}>
-                      Retry fulfilment
-                    </Button>
-                  ) : null)
+                  render: (row) => (
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <Button variant="ghost" onClick={() => openOrderDetail(row)}>Details</Button>
+                      {row.needsAction && (
+                        <Button variant="secondary" onClick={() => admin.fulfillOnlineOrder(row.reference)}>
+                          Retry fulfilment
+                        </Button>
+                      )}
+                    </div>
+                  )
                 }
               ]}
-              rows={admin.onlineOrders}
-              empty="No online orders yet."
+              rows={filteredOnlineOrders}
+              empty={admin.onlineOrders.length ? 'No orders match this search or filter.' : 'No online orders yet.'}
             />
           </Card>
         </div>
@@ -1318,12 +1384,116 @@ export default function AdminView() {
               <li><strong>Payment is collected by Paystack.</strong> Never ask a customer for card or MoMo PIN details in chat.</li>
               <li><strong>Check the Online orders tab.</strong> A paid order automatically creates a receipt and reduces stock in the fulfilment branch.</li>
               <li><strong>Retry only fulfilment, never the charge.</strong> If the status says <em>Needs action</em>, restock or transfer stock, then press <strong>Retry fulfilment</strong>.</li>
+              <li><strong>Open the order details.</strong> Use <strong>Details</strong> to see the customer phone, email, delivery address, note and exact line items before packing.</li>
               <li><strong>Prepare the pair.</strong> Match the exact SKU and EU size on the order, then pack it with the receipt.</li>
-              <li><strong>Hand over or dispatch.</strong> Confirm the delivery choice, fee and phone number from the order before closing it.</li>
+              <li><strong>Hand over or dispatch.</strong> Confirm the delivery choice, fee, address and phone number from the order before closing it. Customers can track the same order at <code>/shop/track</code> with their reference and email.</li>
             </ol>
           </Card>
         </div>
       )}
+      {orderDetail && (
+        <Modal title={`Online order ${orderDetail.reference}`} onClose={() => setOrderDetail(null)}>
+          <div className="shop-order-detail">
+            {orderDetailLoading && <p className="muted">Loading order details…</p>}
+            {orderDetailError && <div className="alert alert-error" role="alert">{orderDetailError}</div>}
+            <div className="shop-track-head">
+              <span className="shop-eyebrow">{dateTime(orderDetail.createdAt)}</span>
+              <span className={`shop-track-status ${
+                orderDetail.sale_id ? 'success'
+                  : orderDetail.status === 'paid' ? 'warning'
+                    : orderDetail.status === 'failed' ? 'danger' : ''
+              }`}>
+                {orderDetail.sale_id ? 'Fulfilled'
+                  : orderDetail.status === 'paid' ? 'Needs action'
+                    : orderDetail.status}
+              </span>
+            </div>
+            <div className="shop-order-meta">
+              <div><span>Customer</span><strong>{orderDetail.customerName}</strong></div>
+              <div>
+                <span>Phone</span>
+                <strong>
+                  {orderDetail.customerPhone
+                    ? <a href={`tel:${String(orderDetail.customerPhone).replace(/[^\d+]/g, '')}`}>{orderDetail.customerPhone}</a>
+                    : '—'}
+                </strong>
+              </div>
+              <div>
+                <span>Email</span>
+                <strong>
+                  {orderDetail.customerEmail
+                    ? <a href={`mailto:${orderDetail.customerEmail}`}>{orderDetail.customerEmail}</a>
+                    : '—'}
+                </strong>
+              </div>
+              <div><span>Fulfilment branch</span><strong>{orderDetail.branchName || '—'}</strong></div>
+              <div><span>Delivery</span><strong>{orderDetail.deliveryOption}</strong></div>
+              <div><span>Address</span><strong>{orderDetail.deliveryAddress || 'Pickup / not provided'}</strong></div>
+              <div><span>Payment</span><strong>{orderDetail.paymentChannel ? String(orderDetail.paymentChannel).replace(/_/g, ' ') : 'Paystack'}</strong></div>
+              <div><span>Paystack reference</span><strong>{orderDetail.paymentReference || '—'}</strong></div>
+              <div><span>Paid at</span><strong>{orderDetail.paidAt ? dateTime(orderDetail.paidAt) : '—'}</strong></div>
+              <div>
+                <span>Receipt</span>
+                <strong>
+                  {orderDetail.receiptNo
+                    ? <button type="button" className="link-button" onClick={() => openReceipt(orderDetail.receiptNo)}>{orderDetail.receiptNo}</button>
+                    : '—'}
+                </strong>
+              </div>
+            </div>
+
+            {orderDetail.note && (
+              <p className="muted"><strong>Customer note:</strong> {orderDetail.note}</p>
+            )}
+            {orderDetail.message && (
+              <div className="alert alert-warn" role="status">{orderDetail.message}</div>
+            )}
+
+            <h3>Items</h3>
+            <div className="shop-preview-lines">
+              {(orderDetail.lines || []).map((line) => (
+                <div className="shop-preview-row" key={`${line.sku}-${line.size || ''}`}>
+                  <span>
+                    <strong>{line.qty} × {line.name}</strong>
+                    <small>{line.size ? `Size: ${line.size}` : 'One size'} · {line.sku}</small>
+                  </span>
+                  <strong>{money(line.lineTotal)}</strong>
+                </div>
+              ))}
+              {!orderDetailLoading && !(orderDetail.lines || []).length && (
+                <p className="muted">No line items were recorded for this order.</p>
+              )}
+            </div>
+            <div className="shop-summary-row">
+              <span>Subtotal</span>
+              <strong>{money(orderDetail.subtotal)}</strong>
+            </div>
+            <div className="shop-summary-row">
+              <span>Delivery</span>
+              <strong>{Number(orderDetail.deliveryFee) > 0 ? money(orderDetail.deliveryFee) : 'Free'}</strong>
+            </div>
+            <div className="shop-summary-total">
+              <span>Total</span>
+              <strong>{money(orderDetail.total)}</strong>
+            </div>
+
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {orderDetail.needsAction && (
+                <Button onClick={() => retryOrderFromDetail(orderDetail.reference)}>
+                  Retry fulfilment
+                </Button>
+              )}
+              {orderDetail.receiptNo && (
+                <Button variant="secondary" onClick={() => openReceipt(orderDetail.receiptNo)}>
+                  Open receipt
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => setOrderDetail(null)}>Close</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {scanTarget && (
         <ScannerModal
           title={scanTarget.title}

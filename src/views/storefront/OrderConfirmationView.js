@@ -11,15 +11,16 @@ export default function OrderConfirmationView({ reference }) {
   const [order, setOrder] = useState(null);
   const [status, setStatus] = useState('checking');
   const [error, setError] = useState('');
+  const [pollAttempts, setPollAttempts] = useState(0);
   const cleared = useRef(false);
 
-  const verify = useCallback(async () => {
+  const verify = useCallback(async ({ silent = false } = {}) => {
     if (!reference) {
       setStatus('error');
       setError('This order link is missing its reference.');
       return;
     }
-    setStatus('checking');
+    if (!silent) setStatus('checking');
     setError('');
     try {
       const result = await apiGet(`/shop/checkout/verify?reference=${encodeURIComponent(reference)}`);
@@ -40,6 +41,18 @@ export default function OrderConfirmationView({ reference }) {
   }, [reference, clearCart]);
 
   useEffect(() => { verify(); }, [verify]);
+
+  // Paystack usually calls the webhook within seconds, but mobile-money
+  // confirmations can lag. Poll a few times while the order is pending, then
+  // leave the manual "Check again" button for the shopper.
+  useEffect(() => {
+    if (status !== 'pending' || pollAttempts >= 8) return undefined;
+    const timer = setTimeout(() => {
+      setPollAttempts((current) => current + 1);
+      verify({ silent: true });
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [status, pollAttempts, verify]);
 
   const supportUrl = buildWhatsappUrl(
     catalog.whatsappNumber,
@@ -77,6 +90,9 @@ export default function OrderConfirmationView({ reference }) {
               <div><span>Order reference</span><strong>{order.reference}</strong></div>
               <div><span>Payment</span><strong>{order.paymentChannel ? order.paymentChannel.replace(/_/g, ' ') : 'Paystack'}</strong></div>
               <div><span>Delivery</span><strong>{order.deliveryOption}</strong></div>
+              {order.deliveryAddress && (
+                <div><span>Deliver to</span><strong>{order.deliveryAddress}</strong></div>
+              )}
             </div>
             {order.message && (
               <div className="alert alert-warn" role="status">{order.message}</div>
@@ -110,8 +126,11 @@ export default function OrderConfirmationView({ reference }) {
             </p>
             <div className="shop-checkout-actions">
               <a className="btn btn-primary" href="/shop">Continue shopping</a>
+              <a className="btn btn-secondary" href={`/shop/track?reference=${encodeURIComponent(order.reference)}`}>
+                Track this order
+              </a>
               {supportUrl && (
-                <a className="btn btn-secondary" href={supportUrl} target="_blank" rel="noopener noreferrer">
+                <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">
                   Contact us
                 </a>
               )}
@@ -131,7 +150,7 @@ export default function OrderConfirmationView({ reference }) {
               {order?.total ? <div><span>Order total</span><strong>{money(order.total)}</strong></div> : null}
             </div>
             <div className="shop-checkout-actions">
-              <button type="button" className="btn btn-primary" onClick={verify}>Check again</button>
+              <button type="button" className="btn btn-primary" onClick={() => verify()}>Check again</button>
               <a className="btn btn-secondary" href="/shop/cart">Back to bag</a>
               {supportUrl && (
                 <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">
@@ -148,7 +167,7 @@ export default function OrderConfirmationView({ reference }) {
             <h1>We could not confirm this order</h1>
             <p className="muted">{error}</p>
             <div className="shop-checkout-actions">
-              <button type="button" className="btn btn-primary" onClick={verify}>Try again</button>
+              <button type="button" className="btn btn-primary" onClick={() => verify()}>Try again</button>
               <a className="btn btn-secondary" href="/shop">Back to shop</a>
               {supportUrl && (
                 <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">

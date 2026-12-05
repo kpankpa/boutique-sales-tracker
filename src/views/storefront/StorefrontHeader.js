@@ -3,7 +3,7 @@
 import { useStorefront } from './StorefrontProvider';
 
 export default function StorefrontHeader() {
-  const { wishlist } = useStorefront();
+  const { wishlist, cartCount } = useStorefront();
 
   return (
     <header className="shop-topbar">
@@ -15,6 +15,10 @@ export default function StorefrontHeader() {
         <a href="/shop">Shop</a>
         <a href="/shop/wishlist">
           Wishlist{wishlist.length > 0 ? <span className="shop-count">{wishlist.length}</span> : null}
+        </a>
+        <a href="/shop/track">Track order</a>
+        <a href="/shop/cart" className="shop-nav-cart" aria-label={`Shopping bag, ${cartCount} item${cartCount === 1 ? '' : 's'}`}>
+          Bag{cartCount > 0 ? <span className="shop-count">{cartCount}</span> : null}
         </a>
       </nav>
     </header>

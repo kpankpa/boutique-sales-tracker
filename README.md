@@ -112,13 +112,15 @@ In Admin → Products, pick a category, enter a style code, select sizes, and sa
 
 The storefront lives at `/shop`. It reads `GET /api/shop/catalog`, a public but deliberately narrow projection: active footwear products, safe images, prices, category labels, delivery labels/fees, a size guide and summed availability across active branches. Cost price, barcodes, branch names, staff and customer data are never returned.
 
-Visitors can search, filter by category and size, save favourites, build a bag, and open `/shop/checkout`. A card tap opens a **quick-view drawer** with size pills and the size guide; the full `/shop/product/[id]` page adds a spec block, wishlist action and **You may also like** pairs from `GET /api/shop/product?id=…`. Product cards and detail pages have an **Ask a question** link that opens WhatsApp as a support channel only.
+Visitors can search, filter by category and size, save favourites, build a bag, and open `/shop/checkout`. The header shows a live bag count, and `/shop/track` lets a customer look up an order with the reference and the email used at checkout. A card tap opens a **quick-view drawer** with size pills and the size guide; the full `/shop/product/[id]` page adds a spec block, wishlist action and **You may also like** pairs from `GET /api/shop/product?id=…`.
 
-Checkout collects the customer name, phone, email (required by Paystack), delivery choice and an optional note, then calls `POST /api/shop/checkout`. The server re-checks every SKU and quantity against live stock in the fulfilment branch, locks the line prices into `online_order_lines`, adds the configured delivery fee and asks Paystack to initialise a transaction. The shopper is redirected to Paystack and returns to `/shop/order/[reference]`, which verifies the payment with Paystack and shows the receipt.
+Checkout collects the customer name, phone, email (required by Paystack), delivery choice, a delivery address for courier orders and an optional note, then calls `POST /api/shop/checkout`. The server re-checks every SKU and quantity against live stock in the fulfilment branch, validates the address, locks the line prices into `online_order_lines`, adds the configured delivery fee and asks Paystack to initialise a transaction. The shopper is redirected to Paystack and returns to `/shop/order/[reference]`, which verifies the payment with Paystack, refreshes while a payment is still confirming, and shows the receipt, delivery address and a tracking link.
 
 Payments are confirmed twice: the return page calls `GET /api/shop/checkout/verify`, and Paystack's signed webhook posts to `POST /api/shop/paystack/webhook` (HMAC-SHA512 of the raw body). Both paths are idempotent through `clientRef = online:<reference>` and a unique `sales.client_ref`, so a callback and webhook cannot double-sell. A successful payment creates a real sale owned by a hidden `online-store` account (`payment_method = online`, Paystack reference stored as the transaction ID), reduces branch stock, and appears in Admin → Online orders and Admin → Sales with a printable receipt barcode.
 
 If stock disappears after payment, the order stays **paid** with a `fulfilment_error` instead of failing the charge. Staff fix stock and press **Retry fulfilment** in Admin → Online orders; the retry never charges again and still creates exactly one sale.
+
+Admin → Online orders includes status filters, search and a **Details** panel with the customer phone/email, delivery address, note, exact line items, payment reference, receipt and fulfilment error. Public checkout, analytics events and order lookup are rate-limited per client IP as a safety net against scripted floods.
 
 ### Paystack configuration
 
@@ -268,8 +270,10 @@ Stop the app, copy the backup over `data/pos.db`, start the app, sign in and con
 | POST | `/api/shop/checkout` | Validate stock/prices and start a Paystack transaction |
 | GET | `/api/shop/checkout/verify?reference=` | Verify a payment and fulfil the order |
 | POST | `/api/shop/paystack/webhook` | Signed Paystack webhook (HMAC-SHA512) |
+| POST | `/api/shop/order/lookup` | Public order tracking by reference + checkout email |
 | POST | `/api/shop/events` | Privacy-safe storefront analytics |
 | GET | `/api/shop/orders` | Online orders (admin) |
+| GET | `/api/shop/orders/detail?reference=` | Full online order detail (admin) |
 | POST | `/api/shop/orders/fulfil` | Retry fulfilment of a paid order (admin) |
 | GET | `/api/shop/analytics?days=` | Storefront counters (admin) |
 | GET | `/api/settings` | Shop settings (admin) |
