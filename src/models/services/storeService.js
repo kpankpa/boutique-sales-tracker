@@ -1,29 +1,27 @@
 import { AppError } from '../errors';
 import { addAudit, listStockTotals } from '../repositories/activity';
+import { listBranches } from '../repositories/branches';
 import { listCategories } from '../repositories/categories';
 import { listPublicProducts } from '../repositories/products';
 import { getSetting, setSetting } from '../repositories/settings';
+import { paystackConfigured, paystackMode } from './paystackService';
 import { categoryLabel } from '../productOptions';
 import { required } from '../validation';
 
 const DEFAULT_COMPANY = 'Sneakwise';
 
+// Delivery choices are stored with their fee so the checkout total is
+// server-authoritative. Fees default to zero; the owner sets real amounts in
+// Admin → Shop settings.
 const DEFAULT_DELIVERY_OPTIONS = [
-  'Pickup at Sneakwise — confirmed on WhatsApp',
-  'Delivery in Accra — confirmed on WhatsApp',
-  'Delivery outside Accra — confirmed on WhatsApp'
-];
-
-const DEFAULT_PAYMENT_OPTIONS = [
-  'Pay on delivery',
-  'Mobile money after confirmation',
-  'Bank transfer after confirmation',
-  'Not sure yet'
+  { label: 'Pickup at Sneakwise', fee: 0 },
+  { label: 'Delivery in Accra', fee: 0 },
+  { label: 'Delivery outside Accra', fee: 0 }
 ];
 
 const SIZE_GUIDE = {
   title: 'Sneaker size guide',
-  note: 'Sizes are approximate. If you are between sizes, choose the larger one or ask Sneakwise on WhatsApp.',
+  note: 'Sizes are approximate. If you are between sizes, choose the larger one or ask Sneakwise for help.',
   columns: ['EU', 'UK', 'US', 'Foot length'],
   rows: [
     ['36', '3.5', '4', '23 cm'],
@@ -52,19 +50,51 @@ function isFootwearCategory(category) {
   return FOOTWEAR_IDS.has(category.id) || FOOTWEAR_LABEL.test(String(category.name || ''));
 }
 
-function parseOptionList(raw, fallback, max = 12, maxLength = 60) {
+function clampFee(value) {
+  const number = Number(String(value ?? '').replace(/[^0-9.-]/g, ''));
+  if (!Number.isFinite(number) || number < 0) return 0;
+  return Math.min(Math.round(number * 100) / 100, 100000);
+}
+
+function cleanLabel(value, max = 80) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function deliveryOptionFrom(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return { label: cleanLabel(value.label), fee: clampFee(value.fee) };
+  }
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const pipe = text.indexOf('|');
+  if (pipe === -1) return { label: cleanLabel(text), fee: 0 };
+  return {
+    label: cleanLabel(text.slice(0, pipe)),
+    fee: clampFee(text.slice(pipe + 1))
+  };
+}
+
+function parseDeliveryOptions(raw, fallback = DEFAULT_DELIVERY_OPTIONS) {
   if (raw === undefined || raw === null) return fallback;
-  const values = Array.isArray(raw)
-    ? raw
-    : String(raw).split(/[\n,]/);
+  let values = raw;
+  if (typeof raw === 'string') {
+    try {
+      values = JSON.parse(raw);
+    } catch {
+      values = raw.split('\n');
+    }
+  }
+  if (!Array.isArray(values)) values = [values];
   const seen = new Set();
   const options = [];
   for (const entry of values) {
-    const value = String(entry ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLength);
-    if (!value || seen.has(value.toLowerCase())) continue;
-    seen.add(value.toLowerCase());
-    options.push(value);
-    if (options.length >= max) break;
+    const option = deliveryOptionFrom(entry);
+    if (!option || !option.label) continue;
+    const key = option.label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push(option);
+    if (options.length >= 12) break;
   }
   return options.length ? options : fallback;
 }
@@ -92,24 +122,46 @@ function safeNumber(raw) {
   }
 }
 
+function activeBranches(branches) {
+  return branches.filter((branch) => Number(branch.active) === 1);
+}
+
+function resolveFulfilmentBranch(branches, configuredId) {
+  const active = activeBranches(branches);
+  if (!active.length) return null;
+  const id = Number(configuredId);
+  if (Number.isInteger(id) && id > 0) {
+    const configured = active.find((branch) => Number(branch.id) === id);
+    if (configured) return configured;
+  }
+  return active[0];
+}
+
 export async function getShopSettings() {
-  const [company, number, posterRaw, deliveryRaw, paymentRaw] = await Promise.all([
+  const [company, number, posterRaw, deliveryRaw, enabledRaw, branchRaw, branches] = await Promise.all([
     getSetting('company_name'),
     getSetting('whatsapp_number'),
     getSetting('poster_image_url'),
     getSetting('store_delivery_options'),
-    getSetting('store_payment_options')
+    getSetting('online_payments_enabled'),
+    getSetting('online_fulfilment_branch_id'),
+    listBranches()
   ]);
-  let deliveryOptions = DEFAULT_DELIVERY_OPTIONS;
-  let paymentOptions = DEFAULT_PAYMENT_OPTIONS;
-  try { deliveryOptions = parseOptionList(JSON.parse(deliveryRaw || 'null'), DEFAULT_DELIVERY_OPTIONS); } catch {}
-  try { paymentOptions = parseOptionList(JSON.parse(paymentRaw || 'null'), DEFAULT_PAYMENT_OPTIONS); } catch {}
+
+  const configured = paystackConfigured();
+  const onlinePaymentsEnabled = configured && String(enabledRaw ?? '1') !== '0';
+  const fulfilmentBranch = resolveFulfilmentBranch(branches, branchRaw);
+
   return {
     companyName: String(company || '').trim() || DEFAULT_COMPANY,
     whatsappNumber: safeNumber(number || process.env.STORE_WHATSAPP_NUMBER || ''),
     posterImageUrl: posterRaw ?? null,
-    deliveryOptions,
-    paymentOptions,
+    deliveryOptions: parseDeliveryOptions(deliveryRaw, DEFAULT_DELIVERY_OPTIONS),
+    onlinePaymentsEnabled,
+    paymentsConfigured: configured,
+    paymentsMode: paystackMode(),
+    fulfilmentBranchId: fulfilmentBranch ? Number(fulfilmentBranch.id) : null,
+    fulfilmentBranchName: fulfilmentBranch?.name ?? null,
     sizeGuide: SIZE_GUIDE
   };
 }
@@ -127,17 +179,29 @@ export async function updateShopSettings(user, input = {}) {
     : String(input.posterImageUrl ?? '').trim() || null;
   const deliveryOptions = input.deliveryOptions === undefined
     ? current.deliveryOptions
-    : parseOptionList(input.deliveryOptions, DEFAULT_DELIVERY_OPTIONS);
-  const paymentOptions = input.paymentOptions === undefined
-    ? current.paymentOptions
-    : parseOptionList(input.paymentOptions, DEFAULT_PAYMENT_OPTIONS);
+    : parseDeliveryOptions(input.deliveryOptions, DEFAULT_DELIVERY_OPTIONS);
+
+  const desiredBranchId = input.fulfilmentBranchId === undefined
+    ? current.fulfilmentBranchId
+    : Number(input.fulfilmentBranchId) || null;
+  if (desiredBranchId) {
+    const branches = activeBranches(await listBranches());
+    if (!branches.some((branch) => Number(branch.id) === desiredBranchId)) {
+      throw new AppError('Choose an active branch for online order fulfilment.');
+    }
+  }
+
+  const onlinePaymentsEnabled = input.onlinePaymentsEnabled === undefined
+    ? current.onlinePaymentsEnabled
+    : Boolean(input.onlinePaymentsEnabled);
 
   await Promise.all([
     setSetting('company_name', companyName),
     setSetting('whatsapp_number', whatsappNumber),
     setSetting('poster_image_url', posterImageUrl),
     setSetting('store_delivery_options', JSON.stringify(deliveryOptions)),
-    setSetting('store_payment_options', JSON.stringify(paymentOptions))
+    setSetting('online_payments_enabled', onlinePaymentsEnabled ? '1' : '0'),
+    setSetting('online_fulfilment_branch_id', desiredBranchId ? String(desiredBranchId) : '')
   ]);
   await addAudit(
     user.id,
@@ -148,10 +212,11 @@ export async function updateShopSettings(user, input = {}) {
       companyName,
       whatsappConfigured: Boolean(whatsappNumber),
       deliveryOptions: deliveryOptions.length,
-      paymentOptions: paymentOptions.length
+      onlinePaymentsEnabled,
+      fulfilmentBranchId: desiredBranchId
     }
   );
-  return { companyName, whatsappNumber, posterImageUrl, deliveryOptions, paymentOptions, sizeGuide: SIZE_GUIDE };
+  return getShopSettings();
 }
 
 // Public product detail: still only the safe catalogue projection, plus
@@ -194,7 +259,7 @@ export async function getShopProduct(productId) {
     whatsappNumber: catalog.whatsappNumber,
     sizeGuide: catalog.sizeGuide,
     deliveryOptions: catalog.deliveryOptions,
-    paymentOptions: catalog.paymentOptions
+    paymentsEnabled: catalog.paymentsEnabled
   };
 }
 
@@ -216,8 +281,9 @@ export async function getShopCatalog() {
   return {
     companyName: settings.companyName,
     whatsappNumber: settings.whatsappNumber,
+    posterImageUrl: settings.posterImageUrl,
     deliveryOptions: settings.deliveryOptions,
-    paymentOptions: settings.paymentOptions,
+    paymentsEnabled: settings.onlinePaymentsEnabled,
     sizeGuide: settings.sizeGuide,
     categories: activeCategories.map((category) => ({
       id: category.id,

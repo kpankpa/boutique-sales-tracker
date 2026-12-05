@@ -52,7 +52,14 @@ export default function AdminView() {
   const [editingUserId, setEditingUserId] = useState(null);
   const [branch, setBranch] = useState(blankBranch);
   const [stockAdjustment, setStockAdjustment] = useState(blankStock);
-  const [shopForm, setShopForm] = useState({ companyName: '', whatsappNumber: '', posterImageUrl: '', deliveryOptions: '', paymentOptions: '' });
+  const [shopForm, setShopForm] = useState({
+    companyName: '',
+    whatsappNumber: '',
+    posterImageUrl: '',
+    deliveryOptions: '',
+    onlinePaymentsEnabled: true,
+    fulfilmentBranchId: ''
+  });
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
   const [search, setSearch] = useState('');
@@ -81,8 +88,13 @@ export default function AdminView() {
         companyName: admin.shopSettings.companyName,
         whatsappNumber: admin.shopSettings.whatsappNumber || '',
         posterImageUrl: admin.shopSettings.posterImageUrl || '',
-        deliveryOptions: (admin.shopSettings.deliveryOptions || []).join('\n'),
-        paymentOptions: (admin.shopSettings.paymentOptions || []).join('\n')
+        deliveryOptions: (admin.shopSettings.deliveryOptions || [])
+          .map((option) => `${option.label} | ${Number(option.fee) || 0}`)
+          .join('\n'),
+        onlinePaymentsEnabled: admin.shopSettings.onlinePaymentsEnabled !== false,
+        fulfilmentBranchId: admin.shopSettings.fulfilmentBranchId
+          ? String(admin.shopSettings.fulfilmentBranchId)
+          : ''
       });
     }
   }, [admin.shopSettings]);
@@ -921,6 +933,48 @@ export default function AdminView() {
         </Card>
       )}
 
+      {admin.tab === 'Online orders' && (
+        <div className="stack">
+          <Card
+            title="Paid online orders"
+            subtitle="Orders paid through Paystack appear here. When payment succeeds, stock is reduced and a receipt is created automatically. If stock changed after payment, retry fulfilment so the sale is recorded."
+          >
+            <DataTable
+              sortable
+              columns={[
+                { key: 'reference', label: 'Reference', render: (row) => <code>{row.reference}</code> },
+                { key: 'time', label: 'Placed', render: (row) => dateTime(row.created_at) },
+                { key: 'customer', label: 'Customer', render: (row) => row.customer_name },
+                { key: 'delivery', label: 'Delivery', render: (row) => row.delivery_option },
+                {
+                  key: 'status',
+                  label: 'Status',
+                  render: (row) => {
+                    if (row.sale_id) return <Badge tone="success">Fulfilled</Badge>;
+                    if (row.status === 'paid') return <Badge tone="warning">Needs action</Badge>;
+                    if (row.status === 'failed') return <Badge tone="danger">Failed</Badge>;
+                    return <Badge>{row.status}</Badge>;
+                  }
+                },
+                { key: 'receipt', label: 'Receipt', render: (row) => row.receipt_no || <span className="muted">—</span> },
+                { key: 'total', label: 'Total', render: (row) => money(row.total) },
+                {
+                  key: 'actions',
+                  label: '',
+                  render: (row) => (row.needsAction ? (
+                    <Button variant="secondary" onClick={() => admin.fulfillOnlineOrder(row.reference)}>
+                      Retry fulfilment
+                    </Button>
+                  ) : null)
+                }
+              ]}
+              rows={admin.onlineOrders}
+              empty="No online orders yet."
+            />
+          </Card>
+        </div>
+      )}
+
       {admin.tab === 'Staff' && (
         <div className="stack">
           <Card title={editingUserId ? 'Edit staff' : 'Add staff'}>
@@ -1119,7 +1173,7 @@ export default function AdminView() {
             <Card><p className="stat-label">Shop views</p><p className="stat-value">{analyticsByName('shop_view')}</p></Card>
             <Card><p className="stat-label">Product opens</p><p className="stat-value">{analyticsByName('product_open')}</p></Card>
             <Card><p className="stat-label">Add to bag</p><p className="stat-value">{analyticsByName('add_to_cart')}</p></Card>
-            <Card><p className="stat-label">WhatsApp clicks</p><p className="stat-value">{analyticsByName('whatsapp_click')}</p></Card>
+            <Card><p className="stat-label">Paid orders</p><p className="stat-value">{analyticsByName('payment_succeeded')}</p></Card>
           </div>
           <Card title="Storefront analytics" subtitle="Privacy-safe counts only. No names, phone numbers, addresses or payment details are stored.">
             <Table
@@ -1132,7 +1186,7 @@ export default function AdminView() {
               empty="No storefront events yet."
             />
           </Card>
-          <Card title="Top products" subtitle="Based on product opens, add-to-bag and WhatsApp clicks.">
+          <Card title="Top products" subtitle="Based on product opens, add-to-bag and support clicks.">
             <Table
               columns={[
                 { key: 'name', label: 'Product' },
@@ -1148,16 +1202,23 @@ export default function AdminView() {
 
       {admin.tab === 'Shop settings' && (
         <div className="stack">
-          <Card title="Storefront" subtitle="Public shop details shown at checkout.">
+          <Card title="Storefront" subtitle="Public shop details, delivery fees and online payment settings.">
             <form
               className="form-grid"
               onSubmit={(event) => {
                 event.preventDefault();
                 admin.updateShopSettings({
-                  ...shopForm,
+                  companyName: shopForm.companyName,
+                  whatsappNumber: shopForm.whatsappNumber,
                   posterImageUrl: shopForm.posterImageUrl || null,
-                  deliveryOptions: shopForm.deliveryOptions.split('\n').map((value) => value.trim()).filter(Boolean),
-                  paymentOptions: shopForm.paymentOptions.split('\n').map((value) => value.trim()).filter(Boolean)
+                  deliveryOptions: shopForm.deliveryOptions
+                    .split('\n')
+                    .map((value) => value.trim())
+                    .filter(Boolean),
+                  onlinePaymentsEnabled: shopForm.onlinePaymentsEnabled,
+                  fulfilmentBranchId: shopForm.fulfilmentBranchId
+                    ? Number(shopForm.fulfilmentBranchId)
+                    : null
                 });
               }}
             >
@@ -1170,8 +1231,8 @@ export default function AdminView() {
                 />
               </Field>
               <Field
-                label="WhatsApp number"
-                hint="Include the country code. A Ghana 0… number is converted to 233… automatically."
+                label="Support WhatsApp number"
+                hint="Optional support contact only — orders are paid online. Include the country code; a Ghana 0… number is converted to 233… automatically."
               >
                 <Input
                   type="tel"
@@ -1181,11 +1242,40 @@ export default function AdminView() {
                   maxLength={30}
                 />
               </Field>
-              <Field label="Delivery options" hint="One option per line. Shown as checkout choices.">
-                <textarea className="input shop-textarea" rows={4} value={shopForm.deliveryOptions} onChange={(event) => setShopForm((current) => ({ ...current, deliveryOptions: event.target.value }))} />
+              <Field
+                label="Delivery options"
+                hint="One option per line as Label | Fee. Example: Delivery in Accra | 30. Use 0 for free pickup."
+              >
+                <textarea
+                  className="input shop-textarea"
+                  rows={4}
+                  value={shopForm.deliveryOptions}
+                  onChange={(event) => setShopForm((current) => ({ ...current, deliveryOptions: event.target.value }))}
+                />
               </Field>
-              <Field label="Payment preferences" hint="One option per line. These are preferences only; no payment is collected online.">
-                <textarea className="input shop-textarea" rows={4} value={shopForm.paymentOptions} onChange={(event) => setShopForm((current) => ({ ...current, paymentOptions: event.target.value }))} />
+              <Field
+                label="Online fulfilment branch"
+                hint="Paid online orders reduce stock and record their sale against this branch."
+              >
+                <Select
+                  value={shopForm.fulfilmentBranchId}
+                  onChange={(event) => setShopForm((current) => ({ ...current, fulfilmentBranchId: event.target.value }))}
+                >
+                  <option value="">Use the first active branch</option>
+                  {admin.branches.filter((row) => Number(row.active) === 1).map((row) => (
+                    <option key={row.id} value={row.id}>{row.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Online payments" hint="Turn this off to hide Paystack checkout while you update prices or stock.">
+                <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={shopForm.onlinePaymentsEnabled}
+                    onChange={(event) => setShopForm((current) => ({ ...current, onlinePaymentsEnabled: event.target.checked }))}
+                  />
+                  <span>Accept online payments through Paystack</span>
+                </label>
               </Field>
               <Field label="Storefront poster" hint="Optional hero image shown at the top of the public shop. Leave blank to use the default poster.">
                 <ImagePicker
@@ -1200,13 +1290,36 @@ export default function AdminView() {
               </div>
             </form>
           </Card>
-          <Card title="Checkout handoff SOP" subtitle="How staff should handle WhatsApp orders.">
+
+          <Card title="Paystack" subtitle="Payments are processed on Paystack; card details never touch Sneakwise.">
+            {admin.shopSettings.paymentsConfigured ? (
+              <div className="alert alert-success" role="status">
+                Paystack is connected in <strong>{admin.shopSettings.paymentsMode === 'live' ? 'live' : 'test'}</strong> mode.
+                {admin.shopSettings.paymentsMode !== 'live' && ' Test payments do not move real money.'}
+              </div>
+            ) : (
+              <div className="alert alert-warn" role="status">
+                Paystack keys are not set. Add <code>PAYSTACK_SECRET_KEY</code> to the server environment,
+                then redeploy. Online checkout stays disabled until a key is present.
+              </div>
+            )}
+            <p className="muted">
+              Add this webhook URL in your Paystack dashboard:
+              <br />
+              <code>{'<your-domain>'}/api/shop/paystack/webhook</code>
+            </p>
+            <p className="muted">
+              Optional: set <code>APP_URL</code> so the Paystack return page always points at the public domain.
+            </p>
+          </Card>
+
+          <Card title="Online order SOP" subtitle="How staff handle paid online orders.">
             <ol className="shop-sop">
-              <li><strong>Read the reference.</strong> Every WhatsApp order includes a Ref like <code>SW-260411-A1B2</code>. Quote it in the chat.</li>
-              <li><strong>Confirm stock live.</strong> Storefront availability is not a reservation. Check the selected size in the correct branch before taking payment.</li>
-              <li><strong>Confirm delivery and payment.</strong> Use the structured choices in the message. Never ask for card numbers or MoMo PINs in chat.</li>
-              <li><strong>Record the sale in POS.</strong> Only after confirmation, create the sale in <a href="/staff/pos">/staff/pos</a> with the right branch, cashier and payment method.</li>
-              <li><strong>Close the loop.</strong> Send the receipt in WhatsApp. If stock changed, adjust it before confirming another order.</li>
+              <li><strong>Payment is collected by Paystack.</strong> Never ask a customer for card or MoMo PIN details in chat.</li>
+              <li><strong>Check the Online orders tab.</strong> A paid order automatically creates a receipt and reduces stock in the fulfilment branch.</li>
+              <li><strong>Retry only fulfilment, never the charge.</strong> If the status says <em>Needs action</em>, restock or transfer stock, then press <strong>Retry fulfilment</strong>.</li>
+              <li><strong>Prepare the pair.</strong> Match the exact SKU and EU size on the order, then pack it with the receipt.</li>
+              <li><strong>Hand over or dispatch.</strong> Confirm the delivery choice, fee and phone number from the order before closing it.</li>
             </ol>
           </Card>
         </div>

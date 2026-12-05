@@ -292,11 +292,53 @@ const schema = [
     meta TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS online_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    branch_id INTEGER NOT NULL,
+    customer_id INTEGER,
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    customer_email TEXT NOT NULL,
+    delivery_option TEXT NOT NULL,
+    delivery_fee REAL NOT NULL DEFAULT 0,
+    note TEXT,
+    subtotal REAL NOT NULL,
+    total REAL NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'GHS',
+    payment_channel TEXT,
+    payment_reference TEXT,
+    paid_at TEXT,
+    sale_id INTEGER,
+    receipt_no TEXT,
+    fulfilment_error TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (branch_id) REFERENCES branches(id),
+    FOREIGN KEY (customer_id) REFERENCES customers(id),
+    FOREIGN KEY (sale_id) REFERENCES sales(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS online_order_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    sku_snapshot TEXT NOT NULL,
+    name_snapshot TEXT NOT NULL,
+    size_snapshot TEXT,
+    qty REAL NOT NULL,
+    unit_price REAL NOT NULL,
+    line_total REAL NOT NULL,
+    FOREIGN KEY (order_id) REFERENCES online_orders(id),
+    FOREIGN KEY (product_id) REFERENCES products(id)
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_sales_branch_date ON sales(branch_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id)`,
   `CREATE INDEX IF NOT EXISTS idx_sale_lines_sale ON sale_lines(sale_id)`,
   `CREATE INDEX IF NOT EXISTS idx_outbox_status ON notification_outbox(status)`,
-  `CREATE INDEX IF NOT EXISTS idx_shop_events_name_date ON shop_events(event_name, created_at)`
+  `CREATE INDEX IF NOT EXISTS idx_shop_events_name_date ON shop_events(event_name, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_online_orders_status_date ON online_orders(status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_online_order_lines_order ON online_order_lines(order_id)`
 ];
 
 function toPostgresDdl(statement) {
@@ -311,13 +353,21 @@ export async function createSchema() {
     await database.execute(isPostgres ? toPostgresDdl(statement) : statement);
   }
 
-  // Older databases need the client reference and payment transaction columns.
+  // Older databases need the client reference, payment transaction and
+  // delivery fee columns.
   for (const column of ['client_ref', 'transaction_ref']) {
     try {
       await database.execute(`ALTER TABLE sales ADD COLUMN ${column} TEXT`);
     } catch (error) {
       if (!isDuplicateColumn(error)) throw error;
     }
+  }
+  try {
+    await database.execute(
+      `ALTER TABLE sales ADD COLUMN delivery_fee ${isPostgres ? 'DOUBLE PRECISION' : 'REAL'} NOT NULL DEFAULT 0`
+    );
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
   }
 
   await database.execute(

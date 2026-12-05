@@ -104,7 +104,8 @@ export async function recordSale(user, input) {
     if (!customer) throw new AppError('Selected customer was not found.');
   }
 
-  const total = Number((subtotal - discount).toFixed(2));
+  const deliveryFee = nonNegativeNumber(input.deliveryFee, 'Delivery fee');
+  const total = Number((subtotal - discount + deliveryFee).toFixed(2));
   const receiptNo = makeReceiptNumber();
 
   try {
@@ -130,6 +131,7 @@ export async function recordSale(user, input) {
         paymentMethod,
         subtotal,
         discount,
+        deliveryFee,
         total,
         clientRef,
         transactionRef
@@ -160,6 +162,125 @@ export async function recordSale(user, input) {
   } catch (error) {
     if (!isDuplicateReference(error)) throw error;
     const replayed = await findSaleByClientRef(clientRef);
+    if (!replayed) throw error;
+    return {
+      saleId: replayed.id,
+      receiptNo: replayed.receipt_no,
+      total: replayed.total,
+      transactionRef: replayed.transaction_ref ?? null,
+      replayed: true
+    };
+  }
+}
+
+// Records a sale that has already been paid for online (Paystack). The line
+// prices are the ones agreed at checkout, so the customer is charged exactly
+// what they saw even if the catalogue price changes before the webhook lands.
+// It is idempotent on clientRef so callback + webhook cannot double-sell.
+export async function recordPrepaidSale({
+  branchId,
+  userId,
+  customerId = null,
+  paymentMethod = 'online',
+  transactionRef = null,
+  clientRef,
+  lines,
+  discount = 0,
+  deliveryFee = 0
+}) {
+  if (!branchId) throw new AppError('Choose a fulfilment branch before recording the sale.');
+  const reference = clientReference({ clientRef });
+  const existing = await findSaleByClientRef(reference);
+  if (existing) {
+    return {
+      saleId: existing.id,
+      receiptNo: existing.receipt_no,
+      total: existing.total,
+      transactionRef: existing.transaction_ref ?? null,
+      replayed: true
+    };
+  }
+
+  if (!Array.isArray(lines) || lines.length === 0) {
+    throw new AppError('An online order must contain at least one item.');
+  }
+  const cleanLines = lines.map((line) => ({
+    productId: Number(line.productId),
+    sku: String(line.sku || '').trim(),
+    name: String(line.name || '').trim(),
+    size: line.size ?? null,
+    qty: positiveNumber(line.qty, 'Quantity'),
+    unitPrice: nonNegativeNumber(line.unitPrice, 'Unit price'),
+    lineTotal: nonNegativeNumber(line.lineTotal, 'Line total')
+  }));
+  const subtotal = Number(cleanLines.reduce((sum, line) => sum + line.lineTotal, 0).toFixed(2));
+  const safeDiscount = nonNegativeNumber(discount, 'Discount');
+  if (safeDiscount > subtotal) {
+    throw new AppError('Discount cannot be more than the sale total.');
+  }
+  const safeDelivery = nonNegativeNumber(deliveryFee, 'Delivery fee');
+  const total = Number((subtotal - safeDiscount + safeDelivery).toFixed(2));
+  const receiptNo = makeReceiptNumber();
+
+  try {
+    return await withTransaction(async (tx) => {
+      const stock = new Map();
+      for (const line of cleanLines) {
+        const qty = await getStockQty(branchId, line.productId, tx);
+        const available = qty === null ? 0 : Number(qty);
+        if (available < line.qty) {
+          throw new AppError(
+            `Not enough stock for ${line.name}. Only ${available} left.`,
+            'INSUFFICIENT_STOCK',
+            { sku: line.sku, name: line.name, requested: line.qty, available }
+          );
+        }
+        stock.set(line.productId, available);
+      }
+
+      const saleId = await insertSale({
+        receiptNo,
+        branchId,
+        userId,
+        customerId,
+        paymentMethod,
+        subtotal,
+        discount: safeDiscount,
+        deliveryFee: safeDelivery,
+        total,
+        clientRef: reference,
+        transactionRef
+      }, tx);
+
+      await insertSaleLines(saleId, cleanLines, tx);
+
+      for (const line of cleanLines) {
+        await adjustStock(branchId, line.productId, -line.qty, tx);
+      }
+
+      await addOutboxEvent('online_order_paid', saleId, {
+        receiptNo,
+        branchId,
+        paymentMethod,
+        transactionRef,
+        subtotal,
+        deliveryFee: safeDelivery,
+        total,
+        lines: cleanLines.map((line) => ({ sku: line.sku, size: line.size, qty: line.qty }))
+      }, tx);
+
+      await addAudit(userId, 'online_order_paid', 'sale', saleId, {
+        receiptNo,
+        total,
+        deliveryFee: safeDelivery,
+        transactionRef
+      }, tx);
+
+      return { saleId, receiptNo, total, subtotal, deliveryFee: safeDelivery, transactionRef };
+    });
+  } catch (error) {
+    if (!isDuplicateReference(error)) throw error;
+    const replayed = await findSaleByClientRef(reference);
     if (!replayed) throw error;
     return {
       saleId: replayed.id,

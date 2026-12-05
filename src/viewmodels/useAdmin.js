@@ -9,6 +9,7 @@ export const adminTabs = [
   'Stock',
   'Customers',
   'Sales',
+  'Online orders',
   'Staff',
   'Branches',
   'Outbox',
@@ -25,6 +26,7 @@ export function useAdmin() {
   const [categories, setCategories] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [sales, setSales] = useState([]);
+  const [onlineOrders, setOnlineOrders] = useState([]);
   const [users, setUsers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [outbox, setOutbox] = useState([]);
@@ -34,7 +36,10 @@ export function useAdmin() {
     companyName: '',
     whatsappNumber: '',
     deliveryOptions: [],
-    paymentOptions: []
+    paymentsConfigured: false,
+    paymentsMode: null,
+    onlinePaymentsEnabled: false,
+    fulfilmentBranchId: null
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -89,6 +94,12 @@ export function useAdmin() {
         case 'Sales':
           setSales(await apiGet('/sales?limit=100'));
           break;
+        case 'Online orders': {
+          const [orders, branchList] = await Promise.all([apiGet('/shop/orders'), apiGet('/branches')]);
+          setOnlineOrders(orders);
+          setBranches(branchList);
+          break;
+        }
         case 'Staff': {
           const [staff, branchList] = await Promise.all([apiGet('/users'), apiGet('/branches')]);
           setUsers(staff);
@@ -107,9 +118,12 @@ export function useAdmin() {
         case 'Insights':
           setAnalytics(await apiGet('/shop/analytics?days=14'));
           break;
-        case 'Shop settings':
-          setShopSettings(await apiGet('/settings'));
+        case 'Shop settings': {
+          const [settings, branchList] = await Promise.all([apiGet('/settings'), apiGet('/branches')]);
+          setShopSettings(settings);
+          setBranches(branchList);
           break;
+        }
         default:
           break;
       }
@@ -172,6 +186,7 @@ export function useAdmin() {
     categories,
     customers,
     sales,
+    onlineOrders,
     users,
     branches,
     outbox,
@@ -193,6 +208,7 @@ export function useAdmin() {
     updateBranch: (payload) => submit('/branches/update', payload, 'Branch updated.'),
     adjustStock: (payload) => submit('/stock', payload, 'Stock adjusted.'),
     deactivateCustomer: (payload) => submit('/customers/deactivate', payload, 'Customer deactivated.'),
+    fulfillOnlineOrder: (reference) => submit('/shop/orders/fulfil', { reference }, 'Online order fulfilled.'),
     updateShopSettings: (payload) => submit('/settings/update', payload, 'Shop settings saved.'),
     exportCustomers,
     resetCredentials

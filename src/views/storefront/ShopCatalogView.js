@@ -49,10 +49,10 @@ export default function ShopCatalogView() {
         <div className="shop-hero-overlay" aria-hidden="true" />
         <div className="shop-hero-content">
           <span className="shop-eyebrow">Sneakwise · Ghana</span>
-          <h1>Fresh pairs. Straight to your WhatsApp.</h1>
+          <h1>Fresh pairs. Straight to your door.</h1>
           <p>
-            Browse the latest sneakers and slides. Choose your size,
-            build a bag and send your order in one tap — no account needed.
+            Browse the latest sneakers and slides. Choose your size, build a bag and
+            pay securely online — no account needed.
           </p>
           <div className="shop-hero-actions">
             <a className="btn btn-primary" href="#pairs">Shop the collection</a>
@@ -114,7 +114,7 @@ export default function ShopCatalogView() {
 
       <div className="shop-result-line">
         <strong>{loading ? 'Loading pairs…' : `${products.length} ${products.length === 1 ? 'pair' : 'pairs'}`}</strong>
-        <span>Prices in GH₵ · availability confirmed on WhatsApp</span>
+        <span>Prices in GH₵ · secure online checkout</span>
       </div>
 
       {error ? <div className="alert alert-error" role="status">{error}</div> : null}

@@ -1,0 +1,164 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiGet } from '../../viewmodels/api';
+import { useStorefront } from './StorefrontProvider';
+import { money } from '../../viewmodels/storefront/cartMath';
+import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
+
+export default function OrderConfirmationView({ reference }) {
+  const { catalog, clearCart } = useStorefront();
+  const [order, setOrder] = useState(null);
+  const [status, setStatus] = useState('checking');
+  const [error, setError] = useState('');
+  const cleared = useRef(false);
+
+  const verify = useCallback(async () => {
+    if (!reference) {
+      setStatus('error');
+      setError('This order link is missing its reference.');
+      return;
+    }
+    setStatus('checking');
+    setError('');
+    try {
+      const result = await apiGet(`/shop/checkout/verify?reference=${encodeURIComponent(reference)}`);
+      setOrder(result);
+      if (result.paid) {
+        setStatus('paid');
+        if (!cleared.current) {
+          cleared.current = true;
+          clearCart();
+        }
+      } else {
+        setStatus(result.status === 'failed' ? 'failed' : 'pending');
+      }
+    } catch (failure) {
+      setStatus('error');
+      setError(failure.message || 'We could not confirm this payment yet.');
+    }
+  }, [reference, clearCart]);
+
+  useEffect(() => { verify(); }, [verify]);
+
+  const supportUrl = buildWhatsappUrl(
+    catalog.whatsappNumber,
+    `${generalSupportMessage(catalog.companyName)} Reference: ${reference || 'n/a'}.`
+  );
+
+  const lines = order?.lines || [];
+
+  return (
+    <div className="shop-page">
+      <section className="shop-panel shop-order-panel">
+        {status === 'checking' && (
+          <>
+            <span className="shop-empty-icon" aria-hidden="true">⏳</span>
+            <h1>Confirming your payment…</h1>
+            <p className="muted">Please keep this page open. This usually takes a few seconds.</p>
+          </>
+        )}
+
+        {status === 'paid' && (
+          <>
+            <span className="shop-empty-icon" aria-hidden="true">✅</span>
+            <span className="shop-eyebrow">Payment received</span>
+            <h1>Thank you, {order.customerName?.split(' ')[0] || 'friend'}!</h1>
+            <p className="muted">
+              Your order is confirmed. We will prepare it for {String(order.deliveryOption || 'delivery').toLowerCase()}.
+            </p>
+            {order.receiptNo && (
+              <div className="shop-order-receipt">
+                <span>Receipt</span>
+                <strong>{order.receiptNo}</strong>
+              </div>
+            )}
+            <div className="shop-order-meta">
+              <div><span>Order reference</span><strong>{order.reference}</strong></div>
+              <div><span>Payment</span><strong>{order.paymentChannel ? order.paymentChannel.replace(/_/g, ' ') : 'Paystack'}</strong></div>
+              <div><span>Delivery</span><strong>{order.deliveryOption}</strong></div>
+            </div>
+            {order.message && (
+              <div className="alert alert-warn" role="status">{order.message}</div>
+            )}
+            <div className="shop-preview-lines">
+              {lines.map((line) => (
+                <div className="shop-preview-row" key={`${line.sku}-${line.size || ''}`}>
+                  <span>
+                    <strong>{line.qty} × {line.name}</strong>
+                    <small>{line.size ? `Size: ${line.size}` : 'One size'} · {line.sku}</small>
+                  </span>
+                  <strong>{money(line.lineTotal)}</strong>
+                </div>
+              ))}
+            </div>
+            <div className="shop-summary-row">
+              <span>Subtotal</span>
+              <strong>{money(order.subtotal)}</strong>
+            </div>
+            <div className="shop-summary-row">
+              <span>Delivery</span>
+              <strong>{Number(order.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free'}</strong>
+            </div>
+            <div className="shop-summary-total">
+              <span>Paid</span>
+              <strong>{money(order.total)}</strong>
+            </div>
+            <p className="muted">
+              A Paystack receipt was sent to the email you entered. Keep your order reference
+              handy if you need to contact us.
+            </p>
+            <div className="shop-checkout-actions">
+              <a className="btn btn-primary" href="/shop">Continue shopping</a>
+              {supportUrl && (
+                <a className="btn btn-secondary" href={supportUrl} target="_blank" rel="noopener noreferrer">
+                  Contact us
+                </a>
+              )}
+            </div>
+          </>
+        )}
+
+        {(status === 'pending' || status === 'failed') && (
+          <>
+            <span className="shop-empty-icon" aria-hidden="true">🧾</span>
+            <h1>{status === 'failed' ? 'Payment not completed' : 'Payment is still confirming'}</h1>
+            <p className="muted">
+              {order?.message || 'Paystack has not confirmed this payment yet. If you were charged, it will settle shortly.'}
+            </p>
+            <div className="shop-order-meta">
+              <div><span>Order reference</span><strong>{reference || '—'}</strong></div>
+              {order?.total ? <div><span>Order total</span><strong>{money(order.total)}</strong></div> : null}
+            </div>
+            <div className="shop-checkout-actions">
+              <button type="button" className="btn btn-primary" onClick={verify}>Check again</button>
+              <a className="btn btn-secondary" href="/shop/cart">Back to bag</a>
+              {supportUrl && (
+                <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">
+                  Contact us
+                </a>
+              )}
+            </div>
+          </>
+        )}
+
+        {status === 'error' && (
+          <>
+            <span className="shop-empty-icon" aria-hidden="true">⚠️</span>
+            <h1>We could not confirm this order</h1>
+            <p className="muted">{error}</p>
+            <div className="shop-checkout-actions">
+              <button type="button" className="btn btn-primary" onClick={verify}>Try again</button>
+              <a className="btn btn-secondary" href="/shop">Back to shop</a>
+              {supportUrl && (
+                <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">
+                  Contact us
+                </a>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

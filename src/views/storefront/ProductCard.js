@@ -1,52 +1,35 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductDetailDrawer from './ProductDetailDrawer';
-import { buildProductMessage, buildWhatsappUrl, money } from '../../viewmodels/storefront/whatsapp';
+import { money } from '../../viewmodels/storefront/cartMath';
+import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 
 export default function ProductCard({ product }) {
-  const { catalog, addToCart, toggleWishlist, isWishlisted, orderReference } = useStorefront();
+  const { catalog, addToCart, toggleWishlist, isWishlisted } = useStorefront();
   const [added, setAdded] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const saved = isWishlisted(product.id);
 
-  const orderMessage = useMemo(
-    () => buildProductMessage({ companyName: catalog.companyName, product, reference: orderReference }),
-    [catalog.companyName, product, orderReference]
-  );
-  const orderUrl = useMemo(
-    () => buildWhatsappUrl(catalog.whatsappNumber, orderMessage),
-    [catalog.whatsappNumber, orderMessage]
-  );
-
   useEffect(() => {
-    if (!added && !copied) return undefined;
-    const timer = window.setTimeout(() => {
-      setAdded(false);
-      setCopied(false);
-    }, 1600);
+    if (!added) return undefined;
+    const timer = window.setTimeout(() => setAdded(false), 1600);
     return () => window.clearTimeout(timer);
-  }, [added, copied]);
+  }, [added]);
 
-  const copyOrder = async () => {
-    try {
-      await navigator.clipboard.writeText(orderMessage);
-      setCopied(true);
-      trackShopEvent('order_copied', { productId: product.id, category: product.category, meta: { sku: product.sku, source: 'card' } });
-    } catch {
-      window.prompt('Copy your order text:', orderMessage);
-    }
-  };
+  const supportUrl = buildWhatsappUrl(
+    catalog.whatsappNumber,
+    productSupportMessage(product, catalog.companyName)
+  );
 
-  const openWhatsapp = () => {
-    trackShopEvent('whatsapp_click', {
+  const openSupport = () => {
+    trackShopEvent('support_click', {
       productId: product.id,
       category: product.category,
-      meta: { sku: product.sku, size: product.size || 'one-size', source: 'card', reference: orderReference }
+      meta: { sku: product.sku, size: product.size || 'one-size', source: 'card' }
     });
   };
 
@@ -55,27 +38,6 @@ export default function ProductCard({ product }) {
     : product.units <= 3
       ? `Only ${product.units} left`
       : 'Available';
-
-  const whatsappButton = !product.available ? (
-    <button type="button" className="btn shop-wa" disabled>
-      Sold out
-    </button>
-  ) : orderUrl ? (
-    <a
-      className="btn shop-wa"
-      href={orderUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Order ${product.name} on WhatsApp`}
-      onClick={openWhatsapp}
-    >
-      Order on WhatsApp
-    </a>
-  ) : (
-    <button type="button" className="btn shop-wa" onClick={copyOrder} aria-label={`Copy order text for ${product.name}`}>
-      {copied ? 'Order copied ✓' : 'Copy order text'}
-    </button>
-  );
 
   return (
     <>
@@ -122,7 +84,18 @@ export default function ProductCard({ product }) {
             >
               {!product.available ? 'Sold out' : added ? 'Added ✓' : 'Add to bag'}
             </button>
-            {whatsappButton}
+            {supportUrl && (
+              <a
+                className="btn shop-wa"
+                href={supportUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Ask about ${product.name}`}
+                onClick={openSupport}
+              >
+                Ask a question
+              </a>
+            )}
           </div>
         </div>
       </article>

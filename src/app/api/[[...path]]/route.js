@@ -34,6 +34,13 @@ import { adjustStockFromInput } from '../../../models/services/stockService';
 import { dailySummary, lowStock } from '../../../models/services/reportService';
 import { getShopCatalog, getShopProduct, getShopSettings, updateShopSettings } from '../../../models/services/storeService';
 import { getShopAnalytics, recordShopEvent } from '../../../models/services/shopAnalyticsService';
+import {
+  fulfilPaidOrder,
+  handlePaystackWebhook,
+  listAdminOnlineOrders,
+  startOnlineCheckout,
+  verifyAndFulfilOnlineOrder
+} from '../../../models/services/onlineOrderService';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -144,6 +151,22 @@ async function handle(request, context) {
     if (key === 'shop/events' && method === 'POST') {
       const body = await request.json().catch(() => ({}));
       return ok(await recordShopEvent(body));
+    }
+    if (key === 'shop/checkout' && method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const configured = String(process.env.APP_URL || '').trim();
+      const origin = configured ? configured.replace(/\/+$/, '') : new URL(request.url).origin;
+      return ok(await startOnlineCheckout(body, origin));
+    }
+    if (key === 'shop/checkout/verify' && method === 'GET') {
+      const reference = new URL(request.url).searchParams.get('reference') || '';
+      return ok(await verifyAndFulfilOnlineOrder(reference));
+    }
+    // Paystack signs the raw request body, so read it as text before any JSON
+    // parsing and verify the HMAC-SHA512 signature server-side.
+    if (key === 'shop/paystack/webhook' && method === 'POST') {
+      const raw = await request.text();
+      return ok(await handlePaystackWebhook(raw, request.headers.get('x-paystack-signature')));
     }
 
     const user = await signedInUser();
@@ -324,6 +347,18 @@ async function handle(request, context) {
       if (denied) return denied;
       const days = Number(new URL(request.url).searchParams.get('days')) || 14;
       return ok(await getShopAnalytics(days));
+    }
+
+    if (key === 'shop/orders' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      return ok(await listAdminOnlineOrders());
+    }
+    if (key === 'shop/orders/fulfil' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      return ok(await fulfilPaidOrder(body.reference));
     }
 
     return fail('Endpoint not found.', 404);

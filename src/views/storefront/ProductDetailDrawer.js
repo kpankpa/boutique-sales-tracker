@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
-import { buildProductMessage, buildWhatsappUrl, money } from '../../viewmodels/storefront/whatsapp';
+import { money } from '../../viewmodels/storefront/cartMath';
+import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 
 export default function ProductDetailDrawer({ product, onClose }) {
-  const { catalog, addToCart, orderReference } = useStorefront();
+  const { catalog, addToCart } = useStorefront();
   const [imageFailed, setImageFailed] = useState(false);
   const [added, setAdded] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const variants = useMemo(() => catalog.products
     .filter((row) => row.name === product.name && row.category === product.category)
@@ -35,35 +35,21 @@ export default function ProductDetailDrawer({ product, onClose }) {
   }, [onClose]);
 
   useEffect(() => {
-    if (!added && !copied) return undefined;
-    const timer = window.setTimeout(() => { setAdded(false); setCopied(false); }, 1600);
+    if (!added) return undefined;
+    const timer = window.setTimeout(() => setAdded(false), 1600);
     return () => window.clearTimeout(timer);
-  }, [added, copied]);
+  }, [added]);
 
-  const orderMessage = useMemo(
-    () => buildProductMessage({ companyName: catalog.companyName, product: selected, reference: orderReference }),
-    [catalog.companyName, selected, orderReference]
-  );
-  const orderUrl = useMemo(
-    () => buildWhatsappUrl(catalog.whatsappNumber, orderMessage),
-    [catalog.whatsappNumber, orderMessage]
+  const supportUrl = buildWhatsappUrl(
+    catalog.whatsappNumber,
+    productSupportMessage(selected, catalog.companyName)
   );
 
-  const copyOrder = async () => {
-    try {
-      await navigator.clipboard.writeText(orderMessage);
-      setCopied(true);
-      trackShopEvent('order_copied', { productId: selected.id, category: selected.category, meta: { sku: selected.sku, source: 'drawer' } });
-    } catch {
-      window.prompt('Copy your order text:', orderMessage);
-    }
-  };
-
-  const openWhatsapp = () => {
-    trackShopEvent('whatsapp_click', {
+  const openSupport = () => {
+    trackShopEvent('support_click', {
       productId: selected.id,
       category: selected.category,
-      meta: { sku: selected.sku, source: 'drawer', reference: orderReference }
+      meta: { sku: selected.sku, source: 'drawer' }
     });
   };
 
@@ -124,13 +110,11 @@ export default function ProductDetailDrawer({ product, onClose }) {
             >
               {!selected.available ? 'Sold out' : added ? 'Added ✓' : 'Add to bag'}
             </button>
-            {selected.available && orderUrl ? (
-              <a className="btn shop-wa" href={orderUrl} target="_blank" rel="noopener noreferrer" onClick={openWhatsapp}>
-                Order on WhatsApp
+            {supportUrl && (
+              <a className="btn shop-wa" href={supportUrl} target="_blank" rel="noopener noreferrer" onClick={openSupport}>
+                Ask about this pair
               </a>
-            ) : selected.available ? (
-              <button type="button" className="btn shop-wa" onClick={copyOrder}>{copied ? 'Order copied ✓' : 'Copy order text'}</button>
-            ) : null}
+            )}
           </div>
 
           <a className="pdp-full-link" href={`/shop/product/${selected.id}`}>
@@ -138,9 +122,9 @@ export default function ProductDetailDrawer({ product, onClose }) {
           </a>
 
           <div className="shop-drawer-section shop-trust">
-            <div><strong>No account needed</strong><span>Prices in GH₵</span></div>
-            <div><strong>Confirmed on WhatsApp</strong><span>Stock and delivery are confirmed before payment</span></div>
-            <div><strong>Staff records the sale</strong><span>POS sale is created only after confirmation</span></div>
+            <div><strong>No account needed</strong><span>Sizes priced in GH₵</span></div>
+            <div><strong>Secure checkout</strong><span>Pay by card, mobile money or bank with Paystack</span></div>
+            <div><strong>Stock checked at payment</strong><span>We confirm your exact pair before it is recorded</span></div>
           </div>
 
           {catalog.sizeGuide?.rows?.length ? (
@@ -161,8 +145,6 @@ export default function ProductDetailDrawer({ product, onClose }) {
               </div>
             </details>
           ) : null}
-
-          <p className="muted shop-drawer-ref">WhatsApp reference: <strong>{orderReference || '—'}</strong></p>
         </div>
       </aside>
     </div>

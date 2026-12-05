@@ -1,7 +1,7 @@
 import { listLowStock } from '../repositories/activity';
 import { salesForToday } from '../repositories/sales';
 
-const paymentKeys = ['cash', 'momo', 'card', 'credit'];
+const paymentKeys = ['cash', 'momo', 'card', 'credit', 'online'];
 
 export async function dailySummary(branchId = null) {
   const rows = await salesForToday(branchId);

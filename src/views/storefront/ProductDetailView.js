@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiGet } from '../../viewmodels/api';
 import { useStorefront } from './StorefrontProvider';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
-import { buildProductMessage, buildWhatsappUrl, money } from '../../viewmodels/storefront/whatsapp';
+import { money } from '../../viewmodels/storefront/cartMath';
+import { buildWhatsappUrl, productSupportMessage } from '../../viewmodels/storefront/support';
 
 function stockLabel(product) {
   if (!product?.available) return 'Sold out';
@@ -12,12 +13,11 @@ function stockLabel(product) {
 }
 
 export default function ProductDetailView({ productId }) {
-  const { addToCart, toggleWishlist, isWishlisted, orderReference } = useStorefront();
+  const { catalog, addToCart, toggleWishlist, isWishlisted } = useStorefront();
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(Number(productId));
   const [added, setAdded] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const opened = useRef('');
 
@@ -53,44 +53,23 @@ export default function ProductDetailView({ productId }) {
   }, [detail, productId, selected]);
 
   useEffect(() => {
-    if (!added && !copied) return undefined;
-    const timer = window.setTimeout(() => { setAdded(false); setCopied(false); }, 1600);
+    if (!added) return undefined;
+    const timer = window.setTimeout(() => setAdded(false), 1600);
     return () => window.clearTimeout(timer);
-  }, [added, copied]);
+  }, [added]);
 
-  const message = useMemo(() => selected
-    ? buildProductMessage({
-      companyName: detail.companyName,
-      product: selected,
-      reference: orderReference
-    })
-    : '',
-  [detail?.companyName, orderReference, selected]);
+  const supportUrl = selected
+    ? buildWhatsappUrl(
+      detail?.whatsappNumber || catalog.whatsappNumber,
+      productSupportMessage(selected, detail?.companyName || catalog.companyName)
+    )
+    : null;
 
-  const whatsappUrl = useMemo(
-    () => buildWhatsappUrl(detail?.whatsappNumber, message),
-    [detail?.whatsappNumber, message]
-  );
-
-  const copyOrder = async () => {
-    try {
-      await navigator.clipboard.writeText(message);
-      setCopied(true);
-      trackShopEvent('order_copied', {
-        productId: selected?.id,
-        category: selected?.category,
-        meta: { sku: selected?.sku, source: 'detail' }
-      });
-    } catch {
-      window.prompt('Copy your order text:', message);
-    }
-  };
-
-  const openWhatsapp = () => {
-    trackShopEvent('whatsapp_click', {
+  const openSupport = () => {
+    trackShopEvent('support_click', {
       productId: selected?.id,
       category: selected?.category,
-      meta: { sku: selected?.sku, size: selected?.size || 'one-size', source: 'detail', reference: orderReference }
+      meta: { sku: selected?.sku, size: selected?.size || 'one-size', source: 'detail' }
     });
   };
 
@@ -115,6 +94,9 @@ export default function ProductDetailView({ productId }) {
 
   const guide = detail.sizeGuide;
   const saved = isWishlisted(selected.id);
+  const deliveryLabels = (detail.deliveryOptions || []).slice(0, 2)
+    .map((option) => option.label)
+    .join(' · ');
 
   return (
     <div className="shop-page pdp-page">
@@ -136,7 +118,7 @@ export default function ProductDetailView({ productId }) {
           <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel(selected)}</span>
           <div className="pdp-media-caption">
             <span>Sneakwise · Ghana</span>
-            <small>Exact pair, exact size — confirmed on WhatsApp</small>
+            <small>Exact pair, exact size — paid securely online</small>
           </div>
         </section>
 
@@ -145,8 +127,9 @@ export default function ProductDetailView({ productId }) {
             <span className="shop-eyebrow">{selected.categoryLabel}</span>
             <h1>{selected.name}</h1>
             <p className="pdp-lede">
-              Pick your size, add it to your bag or send this exact pair straight to Sneakwise on WhatsApp.
-              No account and no online payment needed.
+              Pick your size and add it to your bag. Checkout is completed securely
+              on Paystack by card, mobile money or bank, and your pair is confirmed
+              before the sale is recorded.
             </p>
           </div>
 
@@ -192,15 +175,11 @@ export default function ProductDetailView({ productId }) {
             >
               {!selected.available ? 'Sold out' : added ? 'Added to bag ✓' : 'Add to bag'}
             </button>
-            {selected.available && whatsappUrl ? (
-              <a className="btn shop-wa" href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={openWhatsapp}>
-                Order on WhatsApp
+            {supportUrl && (
+              <a className="btn shop-wa" href={supportUrl} target="_blank" rel="noopener noreferrer" onClick={openSupport}>
+                Ask about this pair
               </a>
-            ) : selected.available ? (
-              <button type="button" className="btn shop-wa" onClick={copyOrder}>
-                {copied ? 'Order copied ✓' : 'Copy order text'}
-              </button>
-            ) : null}
+            )}
             <a className="btn btn-ghost" href="/shop/cart">View bag</a>
           </div>
 
@@ -212,14 +191,14 @@ export default function ProductDetailView({ productId }) {
           </div>
 
           <div className="shop-trust pdp-trust">
-            <div><strong>Confirmed on WhatsApp</strong><span>Stock and delivery are agreed before payment</span></div>
-            <div><strong>Preferences, not charges</strong><span>Delivery and payment choices are discussed in chat</span></div>
-            <div><strong>Staff records the sale</strong><span>No POS sale is created by this page</span></div>
+            <div><strong>Secure online payment</strong><span>Paystack handles card, mobile money and bank</span></div>
+            <div><strong>Stock checked at payment</strong><span>We confirm the exact pair before recording the sale</span></div>
+            <div><strong>Delivery chosen at checkout</strong><span>Fees are shown before you pay</span></div>
           </div>
 
           <div className="pdp-preferences">
-            <span><small>Delivery choices</small>{detail.deliveryOptions?.slice(0, 2).join(' · ') || 'Confirmed on WhatsApp'}</span>
-            <span><small>Payment choices</small>{detail.paymentOptions?.slice(0, 2).join(' · ') || 'Confirmed on WhatsApp'}</span>
+            <span><small>Delivery choices</small>{deliveryLabels || 'Chosen at checkout'}</span>
+            <span><small>Payment</small>Card · Mobile money · Bank via Paystack</span>
           </div>
 
           {guide?.rows?.length ? (
@@ -246,13 +225,6 @@ export default function ProductDetailView({ productId }) {
               </div>
             </details>
           ) : null}
-
-          <p className="muted pdp-ref">WhatsApp reference: <strong>{orderReference || '—'}</strong></p>
-
-          <details className="shop-message-preview">
-            <summary>Preview WhatsApp message</summary>
-            <pre>{message}</pre>
-          </details>
         </section>
       </div>
 

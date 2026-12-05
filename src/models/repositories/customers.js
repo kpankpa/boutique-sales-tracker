@@ -29,6 +29,14 @@ export async function findCustomerByPhone(phone) {
   return result.rows[0] ?? null;
 }
 
+export async function findCustomerByEmail(email) {
+  const result = await database.execute({
+    sql: 'SELECT id, name, phone, email FROM customers WHERE email = ?',
+    args: [email]
+  });
+  return result.rows[0] ?? null;
+}
+
 export async function exportCustomers() {
   const result = await database.execute(
     `SELECT id, name, phone, email, tags, notes, credit_limit, consent_at, active, created_at

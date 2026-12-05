@@ -21,7 +21,9 @@ export async function findUserById(id) {
 }
 
 export async function listUsers() {
-  const result = await database.execute(`SELECT ${columns} FROM users ORDER BY id ASC`);
+  const result = await database.execute(
+    `SELECT ${columns} FROM users WHERE username <> 'online-store' ORDER BY id ASC`
+  );
   return result.rows;
 }
 

@@ -1,10 +1,10 @@
 # Sneakwise POS
 
-Till, stock and customer tracker for **Sneakwise**, a sneaker boutique in Ghana. It covers the browser installer, staff authentication, a fast point-of-sale screen, a small CRM, owner reporting, and a public storefront with cart, wishlist and WhatsApp checkout. Owner WhatsApp/SMS alerts are intentionally deferred; the database already records events in `notification_outbox` for a future delivery worker.
+Till, stock and customer tracker for **Sneakwise**, a sneaker boutique in Ghana. It covers the browser installer, staff authentication, a fast point-of-sale screen, a small CRM, owner reporting, and a public storefront with cart, wishlist and Paystack online checkout. Owner WhatsApp/SMS alerts are intentionally deferred; the database already records events in `notification_outbox` for a future delivery worker.
 
 ## Current phase
 
-Phases 1–4, 6–7 and 10–12 of `DEVELOPMENT_PLAN.md` are implemented. The current storefront pass adds product details, structured choices, order references, privacy-safe analytics and a staff SOP:
+Phases 1–4, 6–7 and 10–12 of `DEVELOPMENT_PLAN.md` are implemented. The current storefront pass adds Paystack online payments, paid-order fulfilment and privacy-safe analytics:
 
 - Browser installer at `/staff/install`
 - Admin and cashier authentication with role and branch scoping
@@ -17,11 +17,13 @@ Phases 1–4, 6–7 and 10–12 of `DEVELOPMENT_PLAN.md` are implemented. The cu
 - Daily branch summary, low stock, audit log and notification outbox
 - Public storefront at `/shop` with filters, product cards, wishlist and cart
 - Quick-view drawer and a dedicated `/shop/product/[id]` page with size selection, size guide, safety notes and recommended pairs
-- Checkout that builds a structured WhatsApp order with items, sizes, quantities, prices, delivery/payment preferences, a short reference and the total
-- Privacy-safe storefront counters with an Admin → Insights tab and a `/staff/sop` confirmation guide
-- Admin → Shop settings for the WhatsApp destination, company name, delivery choices and payment preferences
+- Secure Paystack checkout with server-side price/stock validation, signed webhook verification and a return page at `/shop/order/[reference]`
+- Paid online orders automatically create a real sale, reduce branch stock and appear in Admin → Online orders and Sales with a receipt barcode
+- Delivery options carry configurable fees; online fulfilment is tied to a chosen branch
+- Privacy-safe storefront counters with an Admin → Insights tab and a `/staff/sop` fulfilment guide
+- Admin → Shop settings for support WhatsApp number, delivery fees, fulfilment branch and online payment status
 
-Checkout is a WhatsApp handoff only: it does not create a sale, customer or stock movement. Staff confirm payment and record the sale in the POS. Owner notifications and GRA E-VAT are not implemented yet.
+Checkout collects payment through Paystack and records the paid order automatically. WhatsApp remains only a support/contact channel. Owner notifications and GRA E-VAT are not implemented yet.
 
 ## Stack
 
@@ -44,7 +46,7 @@ src/
     services/          Business rules (installer, auth, sales, admin, reports)
   viewmodels/          Client hooks: useSession, useInstaller, usePos, useAdmin
     offline/           Dexie outbox: durable queue and sync state transitions
-    storefront/        Cart/wishlist storage and WhatsApp message builder
+    storefront/        Cart/wishlist storage, cart math and support links
   views/               Presentational components and screens
     components/        Reusable UI kit
     storefront/        Public shop provider, header and product cards
@@ -106,34 +108,34 @@ A one-time cleanup removes legacy dresses, bags, belts, old sandals and QA seed 
 
 In Admin → Products, pick a category, enter a style code, select sizes, and save once. The app creates one SKU per size (`STYLE-SIZE`), tracks stock per branch and size, and the POS prompts for size when selling. Opening stock is applied per size.
 
-## Public storefront and WhatsApp checkout
+## Public storefront and online checkout
 
-The storefront lives at `/shop`. It reads `GET /api/shop/catalog`, a public but deliberately narrow projection: active footwear products, safe images, prices, category labels, delivery/payment choices, a size guide and summed availability across active branches. Cost price, barcodes, branch names, staff and customer data are never returned.
+The storefront lives at `/shop`. It reads `GET /api/shop/catalog`, a public but deliberately narrow projection: active footwear products, safe images, prices, category labels, delivery labels/fees, a size guide and summed availability across active branches. Cost price, barcodes, branch names, staff and customer data are never returned.
 
-Visitors can search, filter by category and size, save favourites, build a bag, and open `/shop/checkout`. A card tap opens a **quick-view drawer** with size pills and the size guide; the full `/shop/product/[id]` page adds a spec block, wishlist action, WhatsApp reference, message preview and **You may also like** pairs from `GET /api/shop/product?id=…`. For a faster handoff, each product card has **Order on WhatsApp** for that exact size, and the cart has **Send bag on WhatsApp** for the whole selection. The checkout form adds the customer name, phone, structured delivery/payment choices and an optional note. Checkout re-reads the catalogue, then builds a message like:
+Visitors can search, filter by category and size, save favourites, build a bag, and open `/shop/checkout`. A card tap opens a **quick-view drawer** with size pills and the size guide; the full `/shop/product/[id]` page adds a spec block, wishlist action and **You may also like** pairs from `GET /api/shop/product?id=…`. Product cards and detail pages have an **Ask a question** link that opens WhatsApp as a support channel only.
 
-```text
-*NEW ORDER — Sneakwise*
-*Ref:* SW-260411-A1B2
+Checkout collects the customer name, phone, email (required by Paystack), delivery choice and an optional note, then calls `POST /api/shop/checkout`. The server re-checks every SKU and quantity against live stock in the fulfilment branch, locks the line prices into `online_order_lines`, adds the configured delivery fee and asks Paystack to initialise a transaction. The shopper is redirected to Paystack and returns to `/shop/order/[reference]`, which verifies the payment with Paystack and shows the receipt.
 
-*Customer:* Kwame Mensah
-*Phone:* 0241234567
-*Delivery:* Pickup at Sneakwise — confirmed on WhatsApp
-*Payment preference:* Pay on delivery
+Payments are confirmed twice: the return page calls `GET /api/shop/checkout/verify`, and Paystack's signed webhook posts to `POST /api/shop/paystack/webhook` (HMAC-SHA512 of the raw body). Both paths are idempotent through `clientRef = online:<reference>` and a unique `sales.client_ref`, so a callback and webhook cannot double-sell. A successful payment creates a real sale owned by a hidden `online-store` account (`payment_method = online`, Paystack reference stored as the transaction ID), reduces branch stock, and appears in Admin → Online orders and Admin → Sales with a printable receipt barcode.
 
-*Items:*
-1. Navy low-top sneakers — EU size: 41 — SN-NVY-41
-   2 × GH₵ 320.00 = GH₵ 640.00
+If stock disappears after payment, the order stays **paid** with a `fulfilment_error` instead of failing the charge. Staff fix stock and press **Retry fulfilment** in Admin → Online orders; the retry never charges again and still creates exactly one sale.
 
-*TOTAL: GH₵ 640.00*
-Please confirm availability and delivery details. Thank you!
+### Paystack configuration
+
+Set these server-side environment variables (see `.env.example`):
+
+```bash
+PAYSTACK_SECRET_KEY=sk_test_...
+# Optional; defaults to https://api.paystack.co
+PAYSTACK_BASE_URL=
+# Optional public domain for the return page; defaults to the request origin
+APP_URL=https://your-shop.example.com
 ```
 
-The reference is a short browser-generated handoff label (`SW-YYMMDD-XXXX`). It does **not** create an order, customer, payment or stock record. Delivery and payment entries are owner-configurable preferences only; the shop must never ask for card numbers, CVV, MoMo PINs or OTPs in chat.
+Add `https://your-shop.example.com/api/shop/paystack/webhook` as the webhook URL in the Paystack dashboard. The secret key is used only on the server; Admin exposes just whether payments are connected and whether the key is test or live. Online checkout stays disabled until a key is present. Admin → Shop settings also has a switch to pause online payments, a **Delivery options** box in `Label | Fee` format, and a **Fulfilment branch** selector.
 
-Set the destination number in **Admin → Shop settings**. Ghana numbers entered as `024…` are converted to `23324…`. `STORE_WHATSAPP_NUMBER` in the environment is a deployment fallback. If no number is configured, checkout offers a copyable order message instead of a broken link. The cart is not cleared automatically; the shopper clears it after sending the WhatsApp message.
+Privacy-safe counters are sent to `POST /api/shop/events` with an anonymous browser session key and allow-listed metadata such as SKU, size, quantity, source and order value. Names, phone numbers, emails, addresses, notes, payment data, IP addresses and user agents are never sent or stored. Admin → **Insights** shows counts, sessions and top products. Staff follow `/staff/sop` to pick, pack and hand over paid orders.
 
-Privacy-safe counters are sent to `POST /api/shop/events` with an anonymous browser session key and allow-listed metadata such as SKU, size, quantity, source and reference. Names, phone numbers, addresses, notes, payment data, IP addresses and user agents are never sent or stored. Admin → **Insights** shows counts, sessions and top products. Staff follow `/staff/sop` to read the reference, check live stock, confirm preferences, record one POS sale and send the receipt.
 
 ## Barcode scanning
 
@@ -244,10 +246,11 @@ Stop the app, copy the backup over `data/pos.db`, start the app, sign in and con
 
 1. Create a Neon PostgreSQL project and copy the pooled connection string (`…-pooler.…neon.tech/neondb?sslmode=require`).
 2. Create a Vercel project from this repository.
-3. Add `DATABASE_URL` (the Neon string) and a long random `SESSION_SECRET`. For product photos also add `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET=sales-bin` (plus optional `S3_PUBLIC_BASE_URL`). Optionally add `LOGIN_MAX_ATTEMPTS` and `AUDIT_RETENTION_DAYS`. No `DATABASE_AUTH_TOKEN` is needed for Neon.
+3. Add `DATABASE_URL` (the Neon string) and a long random `SESSION_SECRET`. For product photos also add `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET=sales-bin` (plus optional `S3_PUBLIC_BASE_URL`). For online payments add `PAYSTACK_SECRET_KEY` and `APP_URL` (the public domain). Optionally add `LOGIN_MAX_ATTEMPTS` and `AUDIT_RETENTION_DAYS`. No `DATABASE_AUTH_TOKEN` is needed for Neon.
 4. Deploy and open `/staff/install`.
-5. Smoke test: install → sign in → add product → record sale → view daily summary.
-6. Use Neon's dashboard restore for recovery; schedule `npm run prune:audit` from a machine or CI job that has the same database variables.
+5. Add `https://<your-domain>/api/shop/paystack/webhook` as the webhook URL in the Paystack dashboard.
+6. Smoke test: install → sign in → add product → record sale → view daily summary → complete one test online checkout.
+7. Use Neon's dashboard restore for recovery; schedule `npm run prune:audit` from a machine or CI job that has the same database variables.
 
 `vercel.json` adds baseline security headers.
 
@@ -261,8 +264,16 @@ Stop the app, copy the backup over `data/pos.db`, start the app, sign in and con
 | POST | `/api/auth/logout` | End session |
 | GET | `/api/auth/me` | Current user |
 | GET | `/api/shop/catalog` | Public storefront catalogue and shop config |
+| GET | `/api/shop/product?id=` | Public product detail, variants and recommendations |
+| POST | `/api/shop/checkout` | Validate stock/prices and start a Paystack transaction |
+| GET | `/api/shop/checkout/verify?reference=` | Verify a payment and fulfil the order |
+| POST | `/api/shop/paystack/webhook` | Signed Paystack webhook (HMAC-SHA512) |
+| POST | `/api/shop/events` | Privacy-safe storefront analytics |
+| GET | `/api/shop/orders` | Online orders (admin) |
+| POST | `/api/shop/orders/fulfil` | Retry fulfilment of a paid order (admin) |
+| GET | `/api/shop/analytics?days=` | Storefront counters (admin) |
 | GET | `/api/settings` | Shop settings (admin) |
-| POST | `/api/settings/update` | Update company name/WhatsApp number (admin) |
+| POST | `/api/settings/update` | Update company name, support number, delivery fees, online payments and fulfilment branch (admin) |
 | GET | `/api/meta` | Branches visible to the user |
 | GET/POST | `/api/products` | Catalogue; POST accepts `category`, `size` or `sizes[]` + `baseSku` for variants, and optional `barcode` |
 | GET | `/api/lookup?code=` | Resolve a scanned barcode or SKU to a product |

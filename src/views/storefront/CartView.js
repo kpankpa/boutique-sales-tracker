@@ -1,42 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
-import { buildOrderMessage, buildWhatsappUrl, money } from '../../viewmodels/storefront/whatsapp';
-import { trackShopEvent } from '../../viewmodels/storefront/analytics';
+import { money } from '../../viewmodels/storefront/cartMath';
+import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 
 export default function CartView() {
-  const { catalog, cart, subtotal, updateQty, removeFromCart, orderReference } = useStorefront();
-  const [copied, setCopied] = useState(false);
-
-  const orderMessage = useMemo(
-    () => buildOrderMessage({ companyName: catalog.companyName, items: cart, reference: orderReference }),
-    [catalog.companyName, cart, orderReference]
-  );
-  const orderUrl = useMemo(
-    () => buildWhatsappUrl(catalog.whatsappNumber, orderMessage),
-    [catalog.whatsappNumber, orderMessage]
-  );
-
-  useEffect(() => {
-    if (!copied) return undefined;
-    const timer = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  const copyOrder = async () => {
-    try {
-      await navigator.clipboard.writeText(orderMessage);
-      setCopied(true);
-      trackShopEvent('order_copied', { meta: { source: 'cart', lines: cart.length, reference: orderReference } });
-    } catch {
-      window.prompt('Copy your order text:', orderMessage);
-    }
-  };
-
-  const openWhatsapp = () => {
-    trackShopEvent('whatsapp_click', { meta: { source: 'cart', lines: cart.length, reference: orderReference } });
-  };
+  const { catalog, cart, subtotal, updateQty, removeFromCart } = useStorefront();
+  const supportUrl = buildWhatsappUrl(catalog.whatsappNumber, generalSupportMessage(catalog.companyName));
 
   if (cart.length === 0) {
     return (
@@ -107,34 +77,24 @@ export default function CartView() {
         </div>
         <div className="shop-summary-row">
           <span>Delivery</span>
-          <span>Confirmed on WhatsApp</span>
+          <span>Calculated at checkout</span>
         </div>
         <div className="shop-summary-total">
           <span>Total</span>
           <strong>{money(subtotal)}</strong>
         </div>
 
-        <div className="shop-ref-badge"><span>WhatsApp ref</span><strong>{orderReference || '—'}</strong></div>
-        {orderUrl ? (
-          <a
-            className="btn shop-whatsapp shop-checkout-link"
-            href={orderUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={openWhatsapp}
-          >
-            Send bag on WhatsApp
-          </a>
-        ) : (
-          <button type="button" className="btn shop-whatsapp shop-checkout-link" onClick={copyOrder}>
-            {copied ? 'Order copied ✓' : 'Copy bag order'}
-          </button>
-        )}
-        <a className="btn btn-secondary shop-checkout-link" href="/shop/checkout">
-          Add delivery details
+        <a className="btn btn-primary shop-checkout-link" href="/shop/checkout">
+          Continue to secure checkout
         </a>
+        {supportUrl && (
+          <a className="btn btn-ghost shop-checkout-link" href={supportUrl} target="_blank" rel="noopener noreferrer">
+            Ask a question
+          </a>
+        )}
         <p className="muted">
-          Stock is not reserved until Sneakwise confirms your order. The message includes every pair and size in your bag.
+          Checkout is handled by Paystack. Stock is confirmed again when you pay,
+          so the pair you choose is the pair you get.
         </p>
       </aside>
     </div>

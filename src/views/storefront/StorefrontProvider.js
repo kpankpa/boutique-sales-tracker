@@ -2,9 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiGet } from '../../viewmodels/api';
-import { cartSubtotal } from '../../viewmodels/storefront/whatsapp';
+import { cartSubtotal } from '../../viewmodels/storefront/cartMath';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
-import { getOrderReference, rotateOrderReference } from '../../viewmodels/storefront/reference';
 import {
   cartKey,
   readCart,
@@ -17,11 +16,12 @@ import {
 const emptyCatalog = {
   companyName: 'Sneakwise',
   whatsappNumber: '',
+  posterImageUrl: null,
   deliveryOptions: [],
-  paymentOptions: [],
   sizeGuide: null,
   categories: [],
-  products: []
+  products: [],
+  paymentsEnabled: false
 };
 
 const StorefrontContext = createContext(null);
@@ -33,12 +33,10 @@ export function StorefrontProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [hydrated, setHydrated] = useState(false);
-  const [orderReference, setOrderReference] = useState('');
 
   useEffect(() => {
     setCart(readCart());
     setWishlist(readWishlist());
-    setOrderReference(getOrderReference());
     setHydrated(true);
   }, []);
 
@@ -46,11 +44,12 @@ export function StorefrontProvider({ children }) {
     const nextCatalog = {
       companyName: data?.companyName || 'Sneakwise',
       whatsappNumber: data?.whatsappNumber || '',
+      posterImageUrl: data?.posterImageUrl || null,
       deliveryOptions: Array.isArray(data?.deliveryOptions) ? data.deliveryOptions : [],
-      paymentOptions: Array.isArray(data?.paymentOptions) ? data.paymentOptions : [],
       sizeGuide: data?.sizeGuide && typeof data.sizeGuide === 'object' ? data.sizeGuide : null,
       categories: Array.isArray(data?.categories) ? data.categories : [],
-      products: Array.isArray(data?.products) ? data.products : []
+      products: Array.isArray(data?.products) ? data.products : [],
+      paymentsEnabled: Boolean(data?.paymentsEnabled)
     };
     setCatalog(nextCatalog);
     setCart((current) => {
@@ -143,7 +142,6 @@ export function StorefrontProvider({ children }) {
   const clearCart = useCallback(() => {
     setCart([]);
     writeCart([]);
-    setOrderReference(rotateOrderReference());
   }, []);
 
   const toggleWishlist = useCallback((productId) => {
@@ -160,7 +158,6 @@ export function StorefrontProvider({ children }) {
     catalog,
     cart,
     wishlist,
-    orderReference,
     loading,
     error,
     refreshCatalog,
@@ -173,7 +170,7 @@ export function StorefrontProvider({ children }) {
     cartCount: cart.reduce((total, item) => total + item.qty, 0),
     subtotal: cartSubtotal(cart)
   }), [
-    catalog, cart, wishlist, orderReference, loading, error, refreshCatalog,
+    catalog, cart, wishlist, loading, error, refreshCatalog,
     addToCart, updateQty, removeFromCart, clearCart, toggleWishlist
   ]);
 

@@ -13,8 +13,17 @@ export function ReceiptModal({ receipt, companyName = 'Sneakwise', onClose }) {
   const lines = receipt.lines ?? [];
   const subtotal = Number(receipt.subtotal ?? lines.reduce((sum, line) => sum + Number(line.line_total ?? 0), 0));
   const discount = Number(receipt.discount ?? 0);
-  const total = Number(receipt.total ?? subtotal - discount);
-  const payment = receipt.payment_method ?? receipt.paymentMethod ?? '';
+  const deliveryFee = Number(receipt.delivery_fee ?? receipt.deliveryFee ?? 0) || 0;
+  const total = Number(receipt.total ?? subtotal - discount + deliveryFee);
+  const paymentRaw = String(receipt.payment_method ?? receipt.paymentMethod ?? '').toLowerCase();
+  const paymentLabels = {
+    cash: 'Cash',
+    momo: 'Mobile money',
+    card: 'Card',
+    credit: 'Credit',
+    online: 'Online (Paystack)'
+  };
+  const payment = paymentLabels[paymentRaw] || paymentRaw;
   const transactionRef = receipt.transaction_ref ?? receipt.transactionRef ?? '';
   const branch = receipt.branch_name ?? receipt.branchName ?? '';
   const cashier = receipt.cashier_name ?? receipt.cashierName ?? '';
@@ -65,6 +74,7 @@ export function ReceiptModal({ receipt, companyName = 'Sneakwise', onClose }) {
         <div className="receipt-totals">
           <span>Subtotal</span><span>{money(subtotal)}</span>
           {discount > 0 && (<><span>Discount</span><span>-{money(discount)}</span></>)}
+          {deliveryFee > 0 && (<><span>Delivery</span><span>{money(deliveryFee)}</span></>)}
           <span className="receipt-grand">Total</span>
           <span className="receipt-grand">{money(total)}</span>
           {payment && (<><span>Payment</span><span className="receipt-payment">{payment}</span></>)}

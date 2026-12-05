@@ -1,0 +1,457 @@
+import crypto from 'node:crypto';
+import { AppError } from '../errors';
+import { database } from '../database';
+import { getStockQty } from '../repositories/activity';
+import { findProductBySku } from '../repositories/products';
+import { findCustomerByEmail, findCustomerByPhone, insertCustomer } from '../repositories/customers';
+import { findUserByUsername, insertUser } from '../repositories/users';
+import { findSaleByReceipt } from '../repositories/sales';
+import {
+  findOnlineOrderByReference,
+  findOnlineOrderWithLines,
+  insertOnlineOrder,
+  insertOnlineOrderLines,
+  listOnlineOrders,
+  updateOnlineOrder
+} from '../repositories/onlineOrders';
+import { recordPrepaidSale } from './saleService';
+import { getShopSettings } from './storeService';
+import {
+  initializePaystackTransaction,
+  isValidPaystackSignature,
+  paystackConfigured,
+  verifyPaystackTransaction
+} from './paystackService';
+import { hashPassword } from '../security';
+import { addShopEvent } from '../repositories/shopEvents';
+import { displayProductName } from '../productOptions';
+
+const ONLINE_STORE_USERNAME = 'online-store';
+const MAX_LINES = 30;
+const MAX_QTY_PER_LINE = 20;
+const CURRENCY = 'GHS';
+
+function cleanText(value, max) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function normalizeEmail(value) {
+  const email = String(value ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 160) {
+    throw new AppError('Enter a valid email address for the payment receipt.', 'INVALID_CHECKOUT');
+  }
+  return email;
+}
+
+function normalizePhone(value) {
+  const phone = String(value ?? '').replace(/[^\d+]/g, '');
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 15) {
+    throw new AppError('Enter a valid phone number.', 'INVALID_CHECKOUT');
+  }
+  return phone;
+}
+
+function makeOrderReference(now = new Date()) {
+  const date = [
+    String(now.getUTCFullYear()).slice(-2),
+    String(now.getUTCMonth() + 1).padStart(2, '0'),
+    String(now.getUTCDate()).padStart(2, '0')
+  ].join('');
+  const random = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `SW-${date}-${random}`;
+}
+
+async function uniqueReference() {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const reference = makeOrderReference();
+    if (!(await findOnlineOrderByReference(reference))) return reference;
+  }
+  throw new AppError('Could not create an order reference. Please try again.');
+}
+
+async function resolveFulfilmentBranch(settings) {
+  if (!settings.fulfilmentBranchId) {
+    throw new AppError(
+      'Online order fulfilment is not set up. Add an active branch in Admin → Branches.',
+      'NO_FULFILMENT_BRANCH'
+    );
+  }
+  return { id: settings.fulfilmentBranchId, name: settings.fulfilmentBranchName };
+}
+
+function normalizeItems(input) {
+  const rows = Array.isArray(input) ? input : [];
+  if (!rows.length) throw new AppError('Add at least one item to the order.', 'INVALID_CHECKOUT');
+  if (rows.length > MAX_LINES) throw new AppError('This order has too many lines.', 'INVALID_CHECKOUT');
+
+  const merged = new Map();
+  for (const row of rows) {
+    const sku = String(row?.sku ?? '').trim().toUpperCase();
+    const qty = Number(row?.qty);
+    if (!sku) throw new AppError('An order item is missing its code.', 'INVALID_CHECKOUT');
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new AppError('Every item needs a quantity of at least one.', 'INVALID_CHECKOUT');
+    }
+    const whole = Math.floor(qty);
+    if (whole > MAX_QTY_PER_LINE) {
+      throw new AppError(`You can order at most ${MAX_QTY_PER_LINE} of one item online.`, 'INVALID_CHECKOUT');
+    }
+    const existing = merged.get(sku);
+    if (existing) {
+      existing.qty = Math.min(MAX_QTY_PER_LINE, existing.qty + whole);
+    } else {
+      merged.set(sku, { sku, qty: whole });
+    }
+  }
+  return [...merged.values()];
+}
+
+async function findOrCreateCustomer(order) {
+  if (order.customer_id) return order.customer_id;
+  let customer = await findCustomerByPhone(order.customer_phone);
+  if (!customer) customer = await findCustomerByEmail(order.customer_email);
+  if (customer) return customer.id;
+  return insertCustomer({
+    name: order.customer_name,
+    phone: order.customer_phone,
+    email: order.customer_email,
+    consentAt: new Date().toISOString(),
+    notes: 'Created from a paid online order.'
+  });
+}
+
+async function ensureOnlineStoreUser() {
+  const existing = await findUserByUsername(ONLINE_STORE_USERNAME);
+  if (existing) return existing;
+
+  try {
+    await insertUser({
+      name: 'Online store (Paystack)',
+      username: ONLINE_STORE_USERNAME,
+      passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+      role: 'cashier',
+      branchId: null
+    });
+  } catch (failure) {
+    const raced = await findUserByUsername(ONLINE_STORE_USERNAME);
+    if (!raced) throw failure;
+    return raced;
+  }
+
+  const created = await findUserByUsername(ONLINE_STORE_USERNAME);
+  if (!created) throw new AppError('Could not prepare the online order account.');
+  // The account exists only to own online sales in the ledger; it must never
+  // be able to sign in to the till.
+  await database.execute({ sql: 'UPDATE users SET active = 0 WHERE id = ?', args: [created.id] });
+  return { ...created, active: 0 };
+}
+
+async function fulfilPaidOrderRecord(order) {
+  if (order.sale_id) return order;
+
+  const customerId = await findOrCreateCustomer(order);
+  const systemUser = await ensureOnlineStoreUser();
+  const result = await recordPrepaidSale({
+    branchId: order.branch_id,
+    userId: systemUser.id,
+    customerId,
+    paymentMethod: 'online',
+    transactionRef: order.payment_reference || order.reference,
+    clientRef: `online:${order.reference}`,
+    lines: order.lines,
+    discount: 0,
+    deliveryFee: Number(order.delivery_fee) || 0
+  });
+
+  await updateOnlineOrder(order.reference, {
+    status: 'paid',
+    customer_id: customerId,
+    sale_id: result.saleId,
+    receipt_no: result.receiptNo,
+    fulfilment_error: null
+  });
+
+  return {
+    ...order,
+    status: 'paid',
+    customer_id: customerId,
+    sale_id: result.saleId,
+    receipt_no: result.receiptNo,
+    fulfilment_error: null
+  };
+}
+
+async function summarizeOrder(order) {
+  let receipt = null;
+  if (order.sale_id && order.receipt_no) {
+    receipt = await findSaleByReceipt(order.receipt_no).catch(() => null);
+  }
+  return {
+    reference: order.reference,
+    status: order.status,
+    paid: order.status === 'paid',
+    needsAction: order.status === 'paid' && !order.sale_id,
+    message: order.fulfilment_error || null,
+    subtotal: Number(order.subtotal) || 0,
+    deliveryFee: Number(order.delivery_fee) || 0,
+    total: Number(order.total) || 0,
+    currency: order.currency || CURRENCY,
+    deliveryOption: order.delivery_option,
+    customerName: order.customer_name,
+    createdAt: order.created_at,
+    paidAt: order.paid_at || null,
+    receiptNo: order.receipt_no || null,
+    paymentChannel: order.payment_channel || null,
+    lines: (order.lines || []).map((line) => ({
+      sku: line.sku,
+      name: line.name,
+      size: line.size,
+      qty: line.qty,
+      unitPrice: line.unitPrice,
+      lineTotal: line.lineTotal
+    })),
+    receipt
+  };
+}
+
+// Validates the basket against the live catalogue and stock, locks the prices
+// into an online_orders record, then asks Paystack for a hosted checkout URL.
+export async function startOnlineCheckout(input = {}, baseUrl) {
+  if (!paystackConfigured()) {
+    throw new AppError(
+      'Online payments are not available yet. Please contact Sneakwise.',
+      'PAYMENTS_NOT_CONFIGURED'
+    );
+  }
+  const settings = await getShopSettings();
+  if (!settings.onlinePaymentsEnabled) {
+    throw new AppError('Online payments are paused. Please contact Sneakwise.', 'PAYMENTS_DISABLED');
+  }
+
+  const customer = input.customer || input;
+  const customerName = cleanText(customer.name, 80);
+  if (customerName.length < 2) {
+    throw new AppError('Enter your name.', 'INVALID_CHECKOUT');
+  }
+  const customerPhone = normalizePhone(customer.phone);
+  const customerEmail = normalizeEmail(customer.email);
+  const note = cleanText(input.note, 300) || null;
+
+  const deliveryLabel = cleanText(input.deliveryOption, 80);
+  const delivery = settings.deliveryOptions.find(
+    (option) => option.label.toLowerCase() === deliveryLabel.toLowerCase()
+  );
+  if (!delivery) {
+    throw new AppError('Choose a delivery option.', 'INVALID_CHECKOUT');
+  }
+
+  const branch = await resolveFulfilmentBranch(settings);
+  const requested = normalizeItems(input.items);
+
+  const lines = [];
+  for (const row of requested) {
+    const product = await findProductBySku(row.sku);
+    if (!product) {
+      throw new AppError(`One of the items is no longer available (${row.sku}).`, 'ITEM_NOT_FOUND', {
+        sku: row.sku
+      });
+    }
+    const stock = await getStockQty(branch.id, product.id);
+    const available = stock === null ? 0 : Number(stock);
+    if (available < row.qty) {
+      throw new AppError(
+        `${displayProductName(product.name, product.size)} only has ${Math.max(0, available)} left online.`,
+        'INSUFFICIENT_STOCK',
+        { sku: product.sku, name: product.name, requested: row.qty, available }
+      );
+    }
+    const unitPrice = Number(product.price) || 0;
+    lines.push({
+      productId: Number(product.id),
+      sku: product.sku,
+      name: displayProductName(product.name, product.size),
+      size: product.size ?? null,
+      qty: row.qty,
+      unitPrice,
+      lineTotal: Number((unitPrice * row.qty).toFixed(2))
+    });
+  }
+
+  const subtotal = Number(lines.reduce((sum, line) => sum + line.lineTotal, 0).toFixed(2));
+  const deliveryFee = Number(delivery.fee) || 0;
+  const total = Number((subtotal + deliveryFee).toFixed(2));
+  const amount = Math.round(total * 100);
+  if (amount <= 0) {
+    throw new AppError('This order total is not payable online.', 'INVALID_CHECKOUT');
+  }
+
+  const reference = await uniqueReference();
+  await insertOnlineOrder({
+    reference,
+    branchId: branch.id,
+    customerName,
+    customerPhone,
+    customerEmail,
+    deliveryOption: delivery.label,
+    deliveryFee,
+    note,
+    subtotal,
+    total,
+    currency: CURRENCY
+  });
+  const order = await findOnlineOrderByReference(reference);
+  await insertOnlineOrderLines(order.id, lines);
+
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const callbackUrl = `${base}/shop/order/${encodeURIComponent(reference)}`;
+
+  try {
+    const initialized = await initializePaystackTransaction({
+      email: customerEmail,
+      amount,
+      currency: CURRENCY,
+      reference,
+      callbackUrl,
+      metadata: {
+        order_reference: reference,
+        fulfilment_branch: branch.name,
+        customer_name: customerName
+      }
+    });
+    if (!initialized?.authorization_url) {
+      throw new AppError('Paystack did not return a checkout link.', 'PAYSTACK_ERROR');
+    }
+    return {
+      reference,
+      authorizationUrl: initialized.authorization_url,
+      accessCode: initialized.access_code ?? null,
+      subtotal,
+      deliveryFee,
+      total,
+      currency: CURRENCY
+    };
+  } catch (failure) {
+    await updateOnlineOrder(reference, {
+      status: 'failed',
+      fulfilment_error: failure.message || 'Payment could not be started.'
+    }).catch(() => {});
+    throw failure;
+  }
+}
+
+// Verifies a payment with Paystack and fulfils it exactly once. Called by the
+// return page and by the signed webhook, so either path can rescue the other.
+export async function verifyAndFulfilOnlineOrder(reference) {
+  const cleanReference = String(reference ?? '').trim();
+  if (!cleanReference) throw new AppError('Provide an order reference.', 'INVALID_CHECKOUT');
+
+  const order = await findOnlineOrderWithLines(cleanReference);
+  if (!order) throw new AppError('Order not found.', 'ORDER_NOT_FOUND');
+
+  if (order.sale_id) return summarizeOrder(order);
+  if (order.status === 'cancelled') return summarizeOrder(order);
+
+  const payment = await verifyPaystackTransaction(cleanReference);
+  const paid = String(payment?.status || '').toLowerCase() === 'success';
+
+  if (!paid) {
+    await updateOnlineOrder(cleanReference, {
+      status: 'failed',
+      payment_reference: cleanReference,
+      payment_channel: payment?.channel ?? null,
+      fulfilment_error: payment?.gateway_response || 'Payment was not completed.'
+    });
+    return summarizeOrder({ ...order, status: 'failed', payment_channel: payment?.channel ?? null });
+  }
+
+  const expectedAmount = Math.round(Number(order.total) * 100);
+  const paidAmount = Number(payment.amount);
+  const paidCurrency = String(payment.currency || CURRENCY).toUpperCase();
+  if (paidAmount !== expectedAmount || paidCurrency !== String(order.currency || CURRENCY).toUpperCase()) {
+    await updateOnlineOrder(cleanReference, {
+      status: 'failed',
+      payment_reference: cleanReference,
+      payment_channel: payment?.channel ?? null,
+      fulfilment_error: 'The paid amount did not match the order total.'
+    });
+    throw new AppError('The payment amount did not match this order.', 'PAYMENT_MISMATCH');
+  }
+
+  const paidAt = payment.paid_at || new Date().toISOString();
+  await updateOnlineOrder(cleanReference, {
+    status: 'paid',
+    payment_reference: cleanReference,
+    payment_channel: payment?.channel ?? null,
+    paid_at: paidAt
+  });
+
+  let updated = {
+    ...order,
+    status: 'paid',
+    payment_reference: cleanReference,
+    payment_channel: payment?.channel ?? null,
+    paid_at: paidAt
+  };
+
+  try {
+    updated = await fulfilPaidOrderRecord(updated);
+    await addShopEvent({
+      eventName: 'payment_succeeded',
+      meta: {
+        value: Number(order.total) || 0,
+        lines: order.lines.length,
+        channel: payment?.channel || 'paystack'
+      }
+    }).catch(() => {});
+  } catch (failure) {
+    if (!(failure instanceof AppError)) throw failure;
+    await updateOnlineOrder(cleanReference, { fulfilment_error: failure.message }).catch(() => {});
+    updated = { ...updated, fulfilment_error: failure.message };
+  }
+
+  return summarizeOrder(updated);
+}
+
+// Admin retry for a paid order whose stock check failed. Never charges again.
+export async function fulfilPaidOrder(reference) {
+  const cleanReference = String(reference ?? '').trim();
+  const order = await findOnlineOrderWithLines(cleanReference);
+  if (!order) throw new AppError('Order not found.', 'ORDER_NOT_FOUND');
+  if (order.sale_id) return summarizeOrder(order);
+  if (order.status !== 'paid') {
+    throw new AppError('Only a paid order can be fulfilled.', 'ORDER_NOT_PAID');
+  }
+  try {
+    const updated = await fulfilPaidOrderRecord(order);
+    return summarizeOrder(updated);
+  } catch (failure) {
+    if (failure instanceof AppError) {
+      await updateOnlineOrder(cleanReference, { fulfilment_error: failure.message }).catch(() => {});
+    }
+    throw failure;
+  }
+}
+
+export async function listAdminOnlineOrders() {
+  return listOnlineOrders({ limit: 200 });
+}
+
+export async function handlePaystackWebhook(rawBody, signature) {
+  if (!isValidPaystackSignature(rawBody, signature)) {
+    throw new AppError('Invalid Paystack signature.', 'INVALID_SIGNATURE');
+  }
+  let event;
+  try {
+    event = JSON.parse(rawBody);
+  } catch {
+    throw new AppError('Invalid webhook payload.', 'INVALID_PAYLOAD');
+  }
+  if (event?.event !== 'charge.success') return { ok: true };
+  const reference = String(event?.data?.reference || '').trim();
+  if (!reference) return { ok: true };
+  const order = await findOnlineOrderByReference(reference);
+  if (!order) return { ok: true };
+  await verifyAndFulfilOnlineOrder(reference);
+  return { ok: true };
+}

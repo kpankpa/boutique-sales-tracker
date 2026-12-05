@@ -3,7 +3,7 @@ import StorefrontHeader from '../../views/storefront/StorefrontHeader';
 
 export const metadata = {
   title: 'Sneakwise — Sneaker Boutique',
-  description: 'Browse Sneakwise sneakers, build a bag and order on WhatsApp.'
+  description: 'Browse Sneakwise sneakers and slides, build a bag and pay securely online.'
 };
 
 export default function ShopLayout({ children }) {
@@ -14,7 +14,7 @@ export default function ShopLayout({ children }) {
         <main className="shop-main">{children}</main>
         <footer className="shop-footer">
           <span>SNEAKWISE</span>
-          <span>Fresh pairs, confirmed on WhatsApp.</span>
+          <span>Fresh pairs, paid securely with Paystack.</span>
         </footer>
       </div>
     </StorefrontProvider>

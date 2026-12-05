@@ -6,6 +6,10 @@ const ALLOWED_EVENTS = new Set([
   'size_guide_open',
   'add_to_cart',
   'checkout_start',
+  'payment_succeeded',
+  'support_click',
+  // Legacy events stay accepted so any events queued before the Paystack
+  // switch can still flush without blocking newer analytics.
   'whatsapp_click',
   'order_copied'
 ]);
@@ -47,7 +51,7 @@ export async function listShopEventSummary(days = 14) {
           LEFT JOIN products p ON p.id = e.product_id
           WHERE e.created_at >= ?
             AND e.product_id IS NOT NULL
-            AND e.event_name IN ('product_open', 'add_to_cart', 'whatsapp_click')
+            AND e.event_name IN ('product_open', 'add_to_cart', 'support_click', 'whatsapp_click')
           GROUP BY e.product_id, p.name, p.sku
           ORDER BY events DESC
           LIMIT 10`,
