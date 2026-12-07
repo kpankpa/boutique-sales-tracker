@@ -71,7 +71,6 @@ export default function OrderTrackingView() {
       <section className="shop-panel">
         <div className="shop-panel-head">
           <div>
-            <span className="shop-eyebrow">Order tracking</span>
             <h1>Find your order</h1>
           </div>
         </div>
