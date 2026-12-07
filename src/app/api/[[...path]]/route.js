@@ -33,7 +33,12 @@ import { presignProductImage } from '../../../models/services/uploadService';
 import { adjustStockFromInput } from '../../../models/services/stockService';
 import { dailySummary, lowStock } from '../../../models/services/reportService';
 import { getShopCatalog, getShopProduct, getShopSettings, updateShopSettings } from '../../../models/services/storeService';
-import { getShopAnalytics, recordShopEvent } from '../../../models/services/shopAnalyticsService';
+import {
+  getShopAnalytics,
+  getShopAnalyticsDetails,
+  getShopAnalyticsSalesDetails,
+  recordShopEvent
+} from '../../../models/services/shopAnalyticsService';
 import {
   fulfilPaidOrder,
   getAdminOnlineOrderDetail,
@@ -408,6 +413,13 @@ async function handle(request, context) {
       const days = Number(request.nextUrl.searchParams.get('days') || 14);
       const eventName = String(request.nextUrl.searchParams.get('event') || '');
       return ok(await getShopAnalyticsDetails(eventName, days));
+    }
+
+    if (key === 'shop/analytics/sales' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const days = Number(request.nextUrl.searchParams.get('days') || 14);
+      return ok(await getShopAnalyticsSalesDetails(days));
     }
 
     if (key === 'shop/analytics' && method === 'GET') {

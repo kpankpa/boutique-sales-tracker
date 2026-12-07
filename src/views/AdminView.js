@@ -36,6 +36,63 @@ const blankUser = { name: '', username: '', role: 'cashier', branchId: '', pin: 
 const blankBranch = { name: '', code: '', active: true };
 const blankStock = { branchId: '', sku: '', delta: '' };
 
+function SalesLineChart({ salesDaily = [], windowDays = 14 }) {
+  const end = new Date();
+  end.setUTCHours(0, 0, 0, 0);
+  const days = Math.max(1, Number(windowDays) || 14);
+  const daily = new Map();
+  for (const row of salesDaily) {
+    const current = daily.get(row.day) || { pos: 0, online: 0 };
+    current[row.channel === 'online' ? 'online' : 'pos'] += Number(row.revenue) || 0;
+    daily.set(row.day, current);
+  }
+  const points = Array.from({ length: days }, (_, index) => {
+    const date = new Date(end);
+    date.setUTCDate(end.getUTCDate() - days + index + 1);
+    const day = date.toISOString().slice(0, 10);
+    const values = daily.get(day) || { pos: 0, online: 0 };
+    return { day, ...values, total: values.pos + values.online };
+  });
+  const max = Math.max(0, ...points.map((point) => point.total));
+  const scaleMax = max || 1;
+  const x = (index) => 64 + (index * 536) / Math.max(1, points.length - 1);
+  const y = (value) => 168 - (value / scaleMax) * 132;
+  const line = (key) => points.map((point, index) => `${x(index)},${y(point[key])}`).join(' ');
+  const lastPoint = points[points.length - 1];
+  const axisMoney = (value) => `GHS ${new Intl.NumberFormat('en-GH', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}`;
+
+  return (
+    <div className="insight-sales-chart">
+      <div className="insight-chart-legend" aria-label="Chart series">
+        <span><i className="total" />Total</span>
+        <span><i className="pos" />In-store</span>
+        <span><i className="online" />Online</span>
+      </div>
+      <svg className="insight-chart-svg" viewBox="0 0 620 210" role="img" aria-label={`Daily sales revenue for the last ${days} days`}>
+        <line x1="64" y1="168" x2="600" y2="168" className="insight-chart-axis" />
+        <line x1="64" y1="102" x2="600" y2="102" className="insight-chart-gridline" />
+        <line x1="64" y1="36" x2="600" y2="36" className="insight-chart-gridline" />
+        <text x="58" y="40" textAnchor="end" className="insight-chart-date">{axisMoney(max)}</text>
+        <text x="58" y="106" textAnchor="end" className="insight-chart-date">{axisMoney(max / 2)}</text>
+        <text x="58" y="172" textAnchor="end" className="insight-chart-date">{axisMoney(0)}</text>
+        <polyline points={line('total')} className="insight-chart-line total" />
+        <polyline points={line('pos')} className="insight-chart-line pos" />
+        <polyline points={line('online')} className="insight-chart-line online" />
+        {lastPoint && (
+          <text x="600" y="194" textAnchor="end" className="insight-chart-date">
+            {lastPoint.day.slice(5).replace('-', '/')}
+          </text>
+        )}
+        {points.length > 1 && (
+          <text x="64" y="194" textAnchor="start" className="insight-chart-date">
+            {points[0].day.slice(5).replace('-', '/')}
+          </text>
+        )}
+      </svg>
+    </div>
+  );
+}
+
 export default function AdminView() {
   const router = useRouter();
   const { user, loading, signOut, sessionExpiring } = useSession();
@@ -76,13 +133,20 @@ export default function AdminView() {
   const [receiptData, setReceiptData] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [insightDetail, setInsightDetail] = useState(null);
+  const [insightDetailLoading, setInsightDetailLoading] = useState(false);
+  const [insightDetailError, setInsightDetailError] = useState('');
+  const insightRequestRef = useRef(0);
 
   useEffect(() => {
+    insightRequestRef.current += 1;
     setSearch('');
     setOrderQuery('');
     setOrderStatusFilter('all');
     setOrderDetail(null);
     setOrderDetailError('');
+    setInsightDetail(null);
+    setInsightDetailError('');
     setStockBranchId('');
     setStockFormError('');
   }, [admin.tab]);
@@ -256,6 +320,39 @@ export default function AdminView() {
   });
   const needsActionCount = admin.onlineOrders.filter((row) => row.needsAction).length;
   const analyticsByName = (name) => admin.analytics?.totals?.find((row) => row.eventName === name)?.events || 0;
+  const openInsightDetails = async (eventName, title) => {
+    const requestId = ++insightRequestRef.current;
+    setInsightDetail({ type: 'event', eventName, title, total: analyticsByName(eventName), rows: [] });
+    setInsightDetailLoading(true);
+    setInsightDetailError('');
+    try {
+      const result = await apiGet(`/shop/analytics/details?days=${admin.analytics?.windowDays || 14}&event=${encodeURIComponent(eventName)}`);
+      if (requestId === insightRequestRef.current) {
+        setInsightDetail((current) => current ? { ...current, rows: result.rows || [] } : current);
+      }
+    } catch (failure) {
+      if (requestId === insightRequestRef.current) setInsightDetailError(failure.message);
+    } finally {
+      if (requestId === insightRequestRef.current) setInsightDetailLoading(false);
+    }
+  };
+  const openSalesDetails = async (title = 'Paid orders') => {
+    const requestId = ++insightRequestRef.current;
+    const total = Number(admin.analytics?.salesTotals?.orders) || 0;
+    setInsightDetail({ type: 'sales', title, total, rows: [] });
+    setInsightDetailLoading(true);
+    setInsightDetailError('');
+    try {
+      const result = await apiGet(`/shop/analytics/sales?days=${admin.analytics?.windowDays || 14}`);
+      if (requestId === insightRequestRef.current) {
+        setInsightDetail((current) => current ? { ...current, total: result.totalOrders || total, rows: result.rows || [] } : current);
+      }
+    } catch (failure) {
+      if (requestId === insightRequestRef.current) setInsightDetailError(failure.message);
+    } finally {
+      if (requestId === insightRequestRef.current) setInsightDetailLoading(false);
+    }
+  };
 
   const toggleSize = (size) => {
     setProduct((current) => {
@@ -1270,46 +1367,72 @@ export default function AdminView() {
 
       {admin.tab === 'Insights' && (
         <div className="stack">
-          <div className="metric-grid">
-            <div className="metric">
+          <div className="metric-grid insight-metric-grid">
+            <button type="button" className="metric insight-metric-button" onClick={() => openInsightDetails('shop_view', 'Shop views')}>
               <span>Shop views</span>
               <strong>{analyticsByName('shop_view')}</strong>
-            </div>
-            <div className="metric">
+              <small>View records</small>
+            </button>
+            <button type="button" className="metric insight-metric-button" onClick={() => openInsightDetails('product_open', 'Product opens')}>
               <span>Product opens</span>
               <strong>{analyticsByName('product_open')}</strong>
-            </div>
-            <div className="metric">
+              <small>View records</small>
+            </button>
+            <button type="button" className="metric insight-metric-button" onClick={() => openInsightDetails('add_to_cart', 'Added to bag')}>
               <span>Add to bag</span>
               <strong>{analyticsByName('add_to_cart')}</strong>
-            </div>
-            <div className="metric">
+              <small>View records</small>
+            </button>
+            <button type="button" className="metric insight-metric-button" onClick={() => openSalesDetails('Paid orders')}>
               <span>Paid orders</span>
-              <strong>{analyticsByName('payment_succeeded')}</strong>
-            </div>
+              <strong>{admin.analytics?.salesTotals?.orders || 0}</strong>
+              <small>POS and online, view orders</small>
+            </button>
+            <button type="button" className="metric insight-metric-button" onClick={() => openSalesDetails('Sales revenue')}>
+              <span>Sales revenue</span>
+              <strong>{money(admin.analytics?.salesTotals?.revenue || 0)}</strong>
+              <small>POS and online, view orders</small>
+            </button>
           </div>
 
-          <Card title="Performance insights" subtitle="A quick visual view of storefront activity. Counts are privacy-safe.">
+          <Card title="Daily sales" subtitle={`POS and online revenue over the last ${admin.analytics?.windowDays || 14} days.`}>
+            <SalesLineChart
+              salesDaily={admin.analytics?.salesDaily || []}
+              windowDays={admin.analytics?.windowDays || 14}
+            />
+            <div className="insight-channel-summary">
+              <span>In-store <strong>{money(admin.analytics?.salesTotals?.posRevenue || 0)}</strong></span>
+              <span>Online <strong>{money(admin.analytics?.salesTotals?.onlineRevenue || 0)}</strong></span>
+              <span>{admin.analytics?.salesTotals?.posOrders || 0} in-store orders</span>
+              <span>{admin.analytics?.salesTotals?.onlineOrders || 0} online orders</span>
+            </div>
+          </Card>
+
+          <Card title="Storefront activity" subtitle="Select an event count to inspect the individual records.">
             {(() => {
               const totals = admin.analytics?.totals || [];
               const max = Math.max(1, ...totals.map((r) => Number(r.events) || 0));
               return (
-                <div className="insight-bars">
+                <div className="insight-event-chart">
                   {totals.length === 0 && <p className="muted">No storefront events yet.</p>}
                   {totals.map((row) => {
                     const value = Number(row.events) || 0;
-                    const pct = Math.max(4, Math.round((value / max) * 100));
+                    const pct = Math.max(value ? 8 : 0, Math.round((value / max) * 100));
                     return (
-                      <div className="insight-bar-row" key={row.eventName}>
-                        <div className="insight-bar-label">
-                          <span>{String(row.eventName).replace(/_/g, ' ')}</span>
-                          <strong>{value}</strong>
-                        </div>
-                        <div className="insight-bar-track" aria-hidden="true">
-                          <div className="insight-bar-fill" style={{ width: `${pct}%` }} />
-                        </div>
+                      <button
+                        type="button"
+                        className="insight-event-bar"
+                        key={row.eventName}
+                        onClick={() => openInsightDetails(row.eventName, String(row.eventName).replace(/_/g, ' '))}
+                        aria-label={`View ${value} ${String(row.eventName).replace(/_/g, ' ')} events`}
+                      >
+                        <strong className="insight-event-count">{value}</strong>
+                        <span className="insight-event-track" aria-hidden="true">
+                          <span className="insight-event-fill" style={{ height: `${pct}%` }} />
+                        </span>
+                        <span className="insight-event-label">{String(row.eventName).replace(/_/g, ' ')}</span>
                         <small className="muted">{Number(row.sessions) || 0} sessions</small>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1317,7 +1440,35 @@ export default function AdminView() {
             })()}
           </Card>
 
-          <Card title="Top products" subtitle="Based on product opens, add-to-bag and support clicks.">
+          <Card title="Most purchased products" subtitle="Ranked by units sold across in-store and online orders.">
+            {(() => {
+              const rows = admin.analytics?.topPurchased || [];
+              return rows.length === 0 ? (
+                <p className="muted">No purchases in this period yet.</p>
+              ) : (
+                <div className="insight-purchases">
+                  {rows.map((row) => (
+                    <article className="insight-purchase-row" key={`${row.sku}-${row.size}-${row.name}`}>
+                      <div>
+                        <strong>{row.name}</strong>
+                        <small className="muted">{[row.sku, row.size ? `Size ${row.size}` : ''].filter(Boolean).join(' · ') || 'Product details unavailable'}</small>
+                      </div>
+                      <div className="insight-purchase-numbers">
+                        <strong>{row.qtySold} sold</strong>
+                        <small>{row.posQty} in-store · {row.onlineQty} online</small>
+                      </div>
+                      <div className="insight-purchase-revenue">
+                        <strong>{money(row.revenue)}</strong>
+                        <small className="muted">Product revenue</small>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              );
+            })()}
+          </Card>
+
+          <Card title="Top products by interest" subtitle="Based on product opens, add-to-bag and support clicks.">
             {(() => {
               const rows = admin.analytics?.topProducts || [];
               const max = Math.max(1, ...rows.map((r) => Number(r.events) || 0));
@@ -1356,6 +1507,58 @@ export default function AdminView() {
               Reports are exported as CSV files you can open in Excel or Google Sheets. Customer exports include contact details, so handle them carefully.
             </p>
           </Card>
+
+          {insightDetail && (
+            <Modal title={insightDetail.title} onClose={() => setInsightDetail(null)}>
+              {insightDetailLoading ? (
+                <p className="muted">Loading records...</p>
+              ) : insightDetailError ? (
+                <p className="field-error" role="alert">{insightDetailError}</p>
+              ) : (
+                <>
+                  <p className="muted insight-detail-summary">
+                    Showing {insightDetail.rows.length} of {insightDetail.total} {insightDetail.type === 'sales' ? 'orders' : 'events'} in the last {admin.analytics?.windowDays || 14} days.
+                  </p>
+                  <div className="insight-detail-list">
+                    {insightDetail.type === 'sales' ? insightDetail.rows.map((sale) => (
+                      <article className="insight-detail-record" key={sale.saleId}>
+                        <header>
+                          <div>
+                            <strong>{sale.receiptNo || `Sale #${sale.saleId}`}</strong>
+                            <span className={`insight-channel-tag ${sale.channel}`}>{sale.channel === 'online' ? 'Online' : 'In-store'}</span>
+                          </div>
+                          <strong>{money(sale.total)}</strong>
+                        </header>
+                        <small className="muted">{dateTime(sale.createdAt)}</small>
+                        {sale.items.length > 0 ? (
+                          <ul>
+                            {sale.items.map((item, index) => (
+                              <li key={`${item.sku}-${item.size}-${index}`}>
+                                {item.name}{item.size ? `, size ${item.size}` : ''} × {item.qty}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : <p className="muted small">No item details recorded for this order.</p>}
+                      </article>
+                    )) : insightDetail.rows.map((row) => (
+                      <article className="insight-detail-record" key={row.id}>
+                        <header><strong>{row.productName || insightDetail.title}</strong><small>{dateTime(row.createdAt)}</small></header>
+                        <p className="muted">
+                          {[row.sku, row.size ? `Size ${row.size}` : '', row.category].filter(Boolean).join(' · ') || 'Storefront event'}
+                        </p>
+                        {row.meta && (
+                          <small className="muted">
+                            {Object.entries(row.meta).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`).join(' · ')}
+                          </small>
+                        )}
+                      </article>
+                    ))}
+                    {insightDetail.rows.length === 0 && <p className="muted">No records found for this period.</p>}
+                  </div>
+                </>
+              )}
+            </Modal>
+          )}
         </div>
       )}
 

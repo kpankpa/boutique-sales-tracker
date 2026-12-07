@@ -31,7 +31,16 @@ export function useAdmin() {
   const [branches, setBranches] = useState([]);
   const [outbox, setOutbox] = useState([]);
   const [audit, setAudit] = useState([]);
-  const [analytics, setAnalytics] = useState({ windowDays: 14, totals: [], topProducts: [], daily: [] });
+  const [analytics, setAnalytics] = useState({
+    windowDays: 14,
+    totals: [],
+    topProducts: [],
+    daily: [],
+    topPurchased: [],
+    salesDaily: [],
+    salesByChannel: [],
+    salesTotals: { orders: 0, revenue: 0, onlineRevenue: 0, posRevenue: 0, onlineOrders: 0, posOrders: 0 }
+  });
   const [shopSettings, setShopSettings] = useState({
     companyName: '',
     whatsappNumber: '',

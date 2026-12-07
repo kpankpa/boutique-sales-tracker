@@ -58,7 +58,14 @@ export default function ShopCatalogView() {
 
   return (
     <div className="shop-page">
-      <section className="shop-hero" style={{ backgroundImage: `url(${catalog.posterImageUrl || '/poster/Sneakwise-poster.png'})` }}>
+      <section className="shop-hero">
+        <img
+          className="shop-hero-image"
+          src={catalog.posterImageUrl || '/poster/Sneakwise-poster.png'}
+          alt=""
+          aria-hidden="true"
+          fetchPriority={catalog.posterImageUrl ? 'high' : undefined}
+        />
         <div className="shop-hero-overlay" aria-hidden="true" />
         <div className="shop-hero-frame" aria-hidden="true">
           <span className="shop-hero-frame-corner shop-hero-frame-top-left" />
