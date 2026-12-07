@@ -88,3 +88,35 @@ export async function listShopEventSummary(days = 14) {
     }))
   };
 }
+
+
+export async function listShopEventsByName(eventName, days = 14, limit = 200) {
+  const windowDays = Math.max(1, Math.min(90, Number(days) || 14));
+  const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString();
+  const result = await database.execute({
+    sql: `SELECT e.id, e.event_name, e.session_key, e.product_id, e.category, e.meta, e.created_at,
+                 p.name AS product_name, p.sku, p.size
+          FROM shop_events e
+          LEFT JOIN products p ON p.id = e.product_id
+          WHERE e.created_at >= ? AND e.event_name = ?
+          ORDER BY e.id DESC
+          LIMIT ?`,
+    args: [since, eventName, Math.max(1, Math.min(500, Number(limit) || 200))]
+  });
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    eventName: row.event_name,
+    sessionKey: row.session_key || '',
+    productId: row.product_id == null ? null : Number(row.product_id),
+    productName: row.product_name || null,
+    sku: row.sku || null,
+    size: row.size || null,
+    category: row.category || null,
+    meta: row.meta ? safeJson(row.meta) : null,
+    createdAt: row.created_at
+  }));
+}
+
+function safeJson(value) {
+  try { return JSON.parse(value); } catch { return null; }
+}

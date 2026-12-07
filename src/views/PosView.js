@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '../viewmodels/useSession';
+import BrandLoader from './components/BrandLoader';
 import { usePos } from '../viewmodels/usePos';
 import { useBarcodeScanner } from '../viewmodels/useBarcodeScanner';
 import { apiGet } from '../viewmodels/api';
@@ -29,7 +30,7 @@ function writeStoredList(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Storage unavailable (private mode etc.) — pinning just won't persist.
+    // Storage unavailable (private mode etc.) - pinning just won't persist.
   }
 }
 
@@ -158,7 +159,7 @@ export default function PosView() {
     if (!loading && !user) router.replace('/staff');
   }, [loading, user, router]);
 
-  if (loading || !user) return <div className="center-screen"><p>Loading…</p></div>;
+  if (loading || !user) return <BrandLoader fullScreen label="Loading your workspace" />;
 
   const toggleFavorite = (key) => {
     const next = favorites.includes(key)
@@ -300,7 +301,7 @@ export default function PosView() {
       {pos.error && <div className="alert alert-error" role="alert">{pos.error}</div>}
       {pos.receipt?.receiptNo && (
         <div className="alert alert-success" role="status">
-          <span>Sale saved — {pos.receipt.receiptNo} — {money(pos.receipt.total)}</span>
+          <span>Sale saved - {pos.receipt.receiptNo} - {money(pos.receipt.total)}</span>
           <Button variant="ghost" onClick={() => { setReceiptData(pos.receipt); setReceiptOpen(true); }}>View receipt</Button>
         </div>
       )}
@@ -466,7 +467,7 @@ export default function PosView() {
       )}
 
       {sizeGroup && (
-        <Modal title={`${sizeGroup.name} — select size`} onClose={() => setSizeGroup(null)}>
+        <Modal title={`${sizeGroup.name} - select size`} onClose={() => setSizeGroup(null)}>
           <div className="stack">
             <p className="muted">{categoryLabel(sizeGroup.category)}. Pick the size the customer is buying.</p>
             <div className="size-picker">

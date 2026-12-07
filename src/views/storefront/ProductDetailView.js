@@ -6,6 +6,8 @@ import { useStorefront } from './StorefrontProvider';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 import { money } from '../../viewmodels/storefront/cartMath';
 import { dedupeBySize } from '../../viewmodels/storefront/groupProducts';
+import { formatDeliveryLabel } from '../format';
+import BrandLoader from '../components/BrandLoader';
 
 function stockLabel(product) {
   if (!product?.available) return 'Sold out';
@@ -73,6 +75,7 @@ export default function ProductDetailView({ productId }) {
   };
 
   if (!detail || !selected) {
+    if (!error) return <BrandLoader label="Loading product details" />;
     return (
       <section className="shop-panel shop-empty pdp-empty">
         <span className="shop-empty-icon" aria-hidden="true">👟</span>
@@ -86,7 +89,7 @@ export default function ProductDetailView({ productId }) {
   const guide = detail.sizeGuide;
   const saved = isWishlisted(selected.id);
   const deliveryLabels = (detail.deliveryOptions || []).slice(0, 2)
-    .map((option) => option.label)
+    .map((option) => formatDeliveryLabel(option.label))
     .join(' · ');
 
   return (
@@ -109,7 +112,7 @@ export default function ProductDetailView({ productId }) {
           <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel(selected)}</span>
           <div className="pdp-media-caption">
             <span>Sneakwise · Ghana</span>
-            <small>Exact pair, exact size. Paid securely online</small>
+            <small>Exact pair. Your selected size. Secure online checkout.</small>
           </div>
         </section>
 
@@ -118,7 +121,7 @@ export default function ProductDetailView({ productId }) {
             <span className="shop-eyebrow">{selected.categoryLabel}</span>
             <h1>{selected.name}</h1>
             <p className="pdp-lede">
-              Select your size and add this item to your bag. Payment is completed securely through Paystack.
+              Choose your size, add the pair to your bag, and pay securely online.
             </p>
           </div>
 
@@ -175,7 +178,7 @@ export default function ProductDetailView({ productId }) {
           </div>
 
           <div className="shop-trust pdp-trust">
-            <div><strong>Secure payment</strong><span>Card, mobile money, or bank transfer via Paystack.</span></div>
+            <div><strong>Secure payment</strong><span>Pay by card, mobile money, or bank transfer.</span></div>
             <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
             <div><strong>Clear delivery fees</strong><span>Delivery options and fees are shown at checkout.</span></div>
           </div>

@@ -1729,6 +1729,58 @@ a.btn:focus-visible {
   background: transparent;
 }
 
+.shop-hero-frame {
+  position: absolute;
+  z-index: 2;
+  inset: 12px;
+  pointer-events: none;
+  animation: shopHeroFrameDrift 4.5s ease-in-out infinite;
+}
+
+.shop-hero-frame-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+}
+
+.shop-hero-frame-top-left {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 4px;
+}
+
+.shop-hero-frame-top-right {
+  top: 0;
+  right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-top-right-radius: 4px;
+}
+
+.shop-hero-frame-bottom-left {
+  bottom: 0;
+  left: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom-left-radius: 4px;
+}
+
+.shop-hero-frame-bottom-right {
+  right: 0;
+  bottom: 0;
+  border-top: 0;
+  border-left: 0;
+  border-bottom-right-radius: 4px;
+}
+
+@keyframes shopHeroFrameDrift {
+  0%, 100% { transform: translateY(0); opacity: 0.72; }
+  50% { transform: translateY(-2px); opacity: 1; }
+}
+
 .shop-hero-content {
   position: relative;
   z-index: 1;

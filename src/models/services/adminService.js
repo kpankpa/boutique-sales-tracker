@@ -98,14 +98,14 @@ async function assertBarcodeFree(barcode, excludeId = null) {
   }
 }
 
-async function createVariant({ sku, name, category, size, barcode = null, imageUrl = null, price, cost, openingStock, branches }) {
+async function createVariant({ sku, name, category, size, barcode = null, imageUrl = null, price, cost, featured = 0, openingStock, branches }) {
   if (await findProductBySku(sku)) {
     throw new AppError(`That item code already exists: ${sku}.`);
   }
   await assertBarcodeFree(barcode);
   let productId;
   try {
-    productId = await insertProduct({ sku, name, category, size, barcode, imageUrl, price, cost });
+    productId = await insertProduct({ sku, name, category, size, barcode, imageUrl, price, cost, featured });
   } catch (error) {
     if (isDuplicateBarcode(error)) {
       throw new AppError('That barcode is already used by another item.', 'BARCODE_EXISTS');
@@ -126,6 +126,7 @@ export async function createProduct(input) {
   const price = positiveNumber(input.price, 'Price');
   const cost = nonNegativeNumber(input.cost, 'Cost');
   const openingStock = nonNegativeNumber(input.openingStock, 'Opening stock');
+  const featured = input.featured === true || input.featured === 1;
   const sizes = normalizeSizes(input);
   const imageUrl = normalizeImageUrl(input.imageUrl ?? input.image_url);
   const branches = openingStock > 0 ? await listBranches() : [];
@@ -140,7 +141,7 @@ export async function createProduct(input) {
       const sku = variants.length === 1 && !size
         ? baseSku
         : normalizeCode(`${baseSku}-${token}`);
-      ids.push(await createVariant({ sku, name, category, size, imageUrl, price, cost, openingStock, branches }));
+      ids.push(await createVariant({ sku, name, category, size, imageUrl, price, cost, featured, openingStock, branches }));
     }
     return { ids, count: ids.length };
   }
@@ -148,7 +149,7 @@ export async function createProduct(input) {
   const sku = normalizeCode(input.sku);
   const size = normalizeSize(input.size);
   const barcode = normalizeBarcode(input.barcode);
-  const id = await createVariant({ sku, name, category, size, barcode, imageUrl, price, cost, openingStock, branches });
+  const id = await createVariant({ sku, name, category, size, barcode, imageUrl, price, cost, featured, openingStock, branches });
   return { id, ids: [id], count: 1 };
 }
 
@@ -163,6 +164,7 @@ export async function editProduct(input) {
   const price = positiveNumber(input.price, 'Price');
   const cost = nonNegativeNumber(input.cost, 'Cost');
   const active = input.active !== false && input.active !== 0;
+  const featured = input.featured === true || input.featured === 1;
   // Omitted barcode keeps the current one (quick actions only toggle status).
   const barcode = input.barcode === undefined
     ? existing.barcode ?? null
@@ -173,7 +175,7 @@ export async function editProduct(input) {
     : normalizeImageUrl(input.imageUrl ?? input.image_url);
   await assertBarcodeFree(barcode, id);
   try {
-    await updateProduct({ id, name, category, size, barcode, imageUrl, price, cost, active });
+    await updateProduct({ id, name, category, size, barcode, imageUrl, price, cost, active, featured });
   } catch (error) {
     if (isDuplicateBarcode(error)) {
       throw new AppError('That barcode is already used by another item.', 'BARCODE_EXISTS');

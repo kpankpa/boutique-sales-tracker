@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductCard from './ProductCard';
+import BrandLoader from '../components/BrandLoader';
 import { groupProducts, normalizeProductName } from '../../viewmodels/storefront/groupProducts';
 import { money } from '../../viewmodels/storefront/cartMath';
 
@@ -59,8 +60,18 @@ export default function ShopCatalogView() {
     <div className="shop-page">
       <section className="shop-hero" style={{ backgroundImage: `url(${catalog.posterImageUrl || '/poster/Sneakwise-poster.png'})` }}>
         <div className="shop-hero-overlay" aria-hidden="true" />
+        <div className="shop-hero-frame" aria-hidden="true">
+          <span className="shop-hero-frame-corner shop-hero-frame-top-left" />
+          <span className="shop-hero-frame-corner shop-hero-frame-top-right" />
+          <span className="shop-hero-frame-corner shop-hero-frame-bottom-left" />
+          <span className="shop-hero-frame-corner shop-hero-frame-bottom-right" />
+        </div>
         <div className="shop-hero-content">
-          <span className="shop-eyebrow">Sneakwise, Ghana</span>
+          <div className="shop-hero-copy">
+            <span className="shop-eyebrow">Sneakwise, Ghana</span>
+            <h1>Find your next pair.</h1>
+            <p>Shop authentic sneakers and slides in your size. Checkout securely online, with no account needed.</p>
+          </div>
           <div className="shop-hero-actions">
             <a className="btn btn-primary" href="#pairs">Shop collection</a>
           </div>
@@ -151,13 +162,15 @@ export default function ShopCatalogView() {
       </section>
 
       <div className="shop-result-line">
-        <strong>{loading ? 'Loading products...' : `${products.length} ${products.length === 1 ? 'style' : 'styles'}`}</strong>
+        <strong>{loading ? 'Getting the collection ready...' : `${products.length} ${products.length === 1 ? 'style' : 'styles'}`}</strong>
         <span>Prices shown in GHS. Secure online checkout.</span>
       </div>
 
       {error ? <div className="alert alert-error" role="status">{error}</div> : null}
 
-      {!loading && products.length === 0 ? (
+      {loading ? (
+        <BrandLoader label="Loading the collection" />
+      ) : products.length === 0 ? (
         <div className="shop-empty">
           <strong>No products found</strong>
           <p>Try a different size, category, or search term.</p>
@@ -167,9 +180,7 @@ export default function ShopCatalogView() {
         </div>
       ) : (
         <section className="shop-product-grid" aria-label="Products">
-          {(loading ? Array.from({ length: 6 }) : products).map((group, index) => group
-            ? <ProductCard key={group.key} group={group} />
-            : <div className="shop-product shop-skeleton" key={`skeleton-${index}`} />)}
+          {products.map((group) => <ProductCard key={group.key} group={group} />)}
         </section>
       )}
     </div>

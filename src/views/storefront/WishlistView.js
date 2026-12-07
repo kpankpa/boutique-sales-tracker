@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductCard from './ProductCard';
+import BrandLoader from '../components/BrandLoader';
 import { groupProducts } from '../../viewmodels/storefront/groupProducts';
 
 export default function WishlistView() {
@@ -11,6 +12,8 @@ export default function WishlistView() {
     () => groupProducts(catalog.products.filter((product) => wishlist.includes(product.id))),
     [catalog.products, wishlist]
   );
+
+  if (loading) return <BrandLoader label="Loading your saved pairs" />;
 
   if (!loading && saved.length === 0) {
     return (

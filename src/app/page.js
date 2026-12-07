@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../viewmodels/api';
+import BrandLoader from '../views/components/BrandLoader';
 
 export default function Home() {
   const router = useRouter();
@@ -16,5 +17,5 @@ export default function Home() {
       .catch(() => router.replace('/staff/install'));
   }, [router]);
 
-  return <div className="center-screen"><p>Opening Sneakwise…</p></div>;
+  return <BrandLoader fullScreen label="Opening Sneakwise" />;
 }

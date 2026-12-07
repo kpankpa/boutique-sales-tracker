@@ -3,12 +3,13 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '../../viewmodels/useSession';
+import BrandLoader from '../components/BrandLoader';
 import { Card, Shell } from '../components/ui';
 
 const steps = [
   {
     title: 'Payment is already collected online',
-    body: 'Customers pay through Paystack by card, mobile money or bank. Sneakwise never asks for card numbers or MoMo PINs in chat — that is a red flag.'
+    body: 'Customers pay through Paystack by card, mobile money or bank. Sneakwise never asks for card numbers or MoMo PINs in chat. That is a red flag.'
   },
   {
     title: 'Open Admin → Online orders',
@@ -36,7 +37,7 @@ export default function StaffSopView() {
     if (!loading && !user) router.replace('/staff');
   }, [loading, user, router]);
 
-  if (loading) return <div className="center-screen"><p>Loading…</p></div>;
+  if (loading) return <BrandLoader fullScreen label="Loading your workspace" />;
   if (!user) return null;
 
   return (
@@ -72,7 +73,7 @@ export default function StaffSopView() {
             <li>Never request a card number, CVV, MoMo PIN or one-time password.</li>
             <li>Never charge a customer again for an order Paystack already marked paid.</li>
             <li>Never mark an order fulfilled if the exact SKU and size are not packed.</li>
-            <li>Never edit a paid order total by hand — refunds go through Paystack.</li>
+            <li>Never edit a paid order total by hand. Refunds go through Paystack.</li>
             <li>Never create a duplicate sale; paid orders already appear in Sales with a receipt.</li>
           </ul>
         </Card>

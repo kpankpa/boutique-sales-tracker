@@ -62,6 +62,7 @@ function buildGroup(key, rawVariants) {
     category: variants[0].category,
     categoryLabel: variants[0].categoryLabel,
     sizeLabel: variants[0].sizeLabel || 'Size',
+    featured: variants.some((variant) => Boolean(variant.featured)),
     variants,
     availableVariants: available,
     anyAvailable: available.length > 0,

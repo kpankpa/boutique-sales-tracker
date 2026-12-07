@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '../viewmodels/useSession';
 import { Button, Card, Field, Input } from './components/ui';
+import BrandLoader from './components/BrandLoader';
 
 export default function LoginView() {
   const router = useRouter();
@@ -33,6 +34,8 @@ export default function LoginView() {
     }
     setBusy(false);
   };
+
+  if (loading) return <BrandLoader fullScreen label="Checking your session" />;
 
   return (
     <div className="center-screen">

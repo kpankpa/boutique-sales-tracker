@@ -402,6 +402,14 @@ async function handle(request, context) {
       return ok(await listAudit());
     }
 
+    if (key === 'shop/analytics/details' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const days = Number(request.nextUrl.searchParams.get('days') || 14);
+      const eventName = String(request.nextUrl.searchParams.get('event') || '');
+      return ok(await getShopAnalyticsDetails(eventName, days));
+    }
+
     if (key === 'shop/analytics' && method === 'GET') {
       const denied = requireAdmin(user);
       if (denied) return denied;
