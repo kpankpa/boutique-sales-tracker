@@ -10,11 +10,11 @@ export function buildWhatsappUrl(number, message = '') {
 }
 
 export function productSupportMessage(product, companyName = 'Sneakwise') {
-  const name = String(product?.name || 'a pair').trim();
+  const name = String(product?.name || 'this product').trim();
   const size = product?.size ? `${product.sizeLabel || 'Size'} ${product.size}` : '';
   const parts = [`Hi ${companyName}, I have a question about ${name}`];
   if (size) parts.push(`(${size})`);
-  parts.push(`— SKU ${product?.sku || 'n/a'}.`);
+  parts.push(`(SKU: ${product?.sku || 'N/A'}).`);
   return parts.join(' ');
 }
 

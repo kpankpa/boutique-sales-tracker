@@ -1,8 +1,8 @@
 import OrderTrackingView from '../../../views/storefront/OrderTrackingView';
 
 export const metadata = {
-  title: 'Track order — Sneakwise',
-  description: 'Look up a Sneakwise online order with your reference and email.'
+  title: 'Track order | Sneakwise',
+  description: 'Track your Sneakwise order with your reference and email address.'
 };
 
 export default function OrderTrackingPage() {

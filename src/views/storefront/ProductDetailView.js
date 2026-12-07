@@ -76,9 +76,9 @@ export default function ProductDetailView({ productId }) {
     return (
       <section className="shop-panel shop-empty pdp-empty">
         <span className="shop-empty-icon" aria-hidden="true">👟</span>
-        <h1>{error ? 'Pair not found' : 'Loading this pair…'}</h1>
-        <p>{error || 'Fetching the latest Sneakwise size and price information.'}</p>
-        <a className="btn btn-primary" href="/shop">Back to sneakers</a>
+        <h1>{error ? 'Product not found' : 'Loading product...'}</h1>
+        <p>{error || 'Please wait while we load the latest product details.'}</p>
+        <a className="btn btn-primary" href="/shop">Back to shop</a>
       </section>
     );
   }
@@ -109,7 +109,7 @@ export default function ProductDetailView({ productId }) {
           <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel(selected)}</span>
           <div className="pdp-media-caption">
             <span>Sneakwise · Ghana</span>
-            <small>Exact pair, exact size — paid securely online</small>
+            <small>Exact pair, exact size. Paid securely online</small>
           </div>
         </section>
 
@@ -118,9 +118,7 @@ export default function ProductDetailView({ productId }) {
             <span className="shop-eyebrow">{selected.categoryLabel}</span>
             <h1>{selected.name}</h1>
             <p className="pdp-lede">
-              Pick your size and add it to your bag. Checkout is completed securely
-              on Paystack by card, mobile money or bank, and your pair is confirmed
-              before the sale is recorded.
+              Select your size and add this item to your bag. Payment is completed securely through Paystack.
             </p>
           </div>
 
@@ -177,14 +175,14 @@ export default function ProductDetailView({ productId }) {
           </div>
 
           <div className="shop-trust pdp-trust">
-            <div><strong>Secure online payment</strong><span>Paystack handles card, mobile money and bank</span></div>
-            <div><strong>Stock checked at payment</strong><span>We confirm the exact pair before recording the sale</span></div>
-            <div><strong>Delivery chosen at checkout</strong><span>Fees are shown before you pay</span></div>
+            <div><strong>Secure payment</strong><span>Card, mobile money, or bank transfer via Paystack.</span></div>
+            <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
+            <div><strong>Clear delivery fees</strong><span>Delivery options and fees are shown at checkout.</span></div>
           </div>
 
           <div className="pdp-preferences">
-            <span><small>Delivery choices</small>{deliveryLabels || 'Chosen at checkout'}</span>
-            <span><small>Payment</small>Card · Mobile money · Bank via Paystack</span>
+            <span><small>Delivery options</small>{deliveryLabels || 'Selected at checkout'}</span>
+            <span><small>Payment methods</small>Card, mobile money, or bank transfer</span>
           </div>
 
           {guide?.rows?.length ? (
@@ -221,7 +219,7 @@ export default function ProductDetailView({ productId }) {
               <span className="shop-eyebrow">More pairs</span>
               <h2>You may also like</h2>
             </div>
-            <a href="/shop">See all sneakers ↗</a>
+            <a href="/shop">View all products</a>
           </div>
           <div className="pdp-rec-grid">
             {detail.recommendations.map((product) => (
@@ -243,7 +241,7 @@ export default function ProductDetailView({ productId }) {
                   <span>{product.categoryLabel}</span>
                   <strong>{product.name}</strong>
                   <small>{product.size ? `${product.sizeLabel}: ${product.size}` : 'One size'}</small>
-                  <div><b>{money(product.price)}</b><span>View pair ↗</span></div>
+                  <div><b>{money(product.price)}</b><span>View product</span></div>
                 </div>
               </a>
             ))}

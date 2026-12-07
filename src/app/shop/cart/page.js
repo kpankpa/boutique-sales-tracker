@@ -1,7 +1,7 @@
 import CartView from '../../../views/storefront/CartView';
 
 export const metadata = {
-  title: 'Bag — Sneakwise'
+  title: 'Bag | Sneakwise'
 };
 
 export default function CartPage() {

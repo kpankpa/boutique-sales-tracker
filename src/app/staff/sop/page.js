@@ -1,6 +1,6 @@
 import StaffSopView from '../../../views/staff/StaffSopView';
 
-export const metadata = { title: 'WhatsApp order SOP — Sneakwise' };
+export const metadata = { title: 'Order fulfilment guide | Sneakwise' };
 
 export default function StaffSopPage() {
   return <StaffSopView />;

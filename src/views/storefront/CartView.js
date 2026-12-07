@@ -11,8 +11,8 @@ export default function CartView() {
       <section className="shop-panel shop-empty">
         <span className="shop-empty-icon" aria-hidden="true">🛍️</span>
         <h1>Your bag is empty</h1>
-        <p>Pick a pair you love and it will show up here.</p>
-        <a className="btn btn-primary" href="/shop">Browse sneakers</a>
+        <p>Add a pair you like and it will appear here.</p>
+        <a className="btn btn-primary" href="/shop">Browse products</a>
       </section>
     );
   }
@@ -86,8 +86,7 @@ export default function CartView() {
           Continue to secure checkout
         </a>
         <p className="muted">
-          Checkout is handled by Paystack. Stock is confirmed again when you pay,
-          so the pair you choose is the pair you get.
+          Payment is processed securely by Paystack. Stock is confirmed before your order is completed.
         </p>
       </aside>
     </div>

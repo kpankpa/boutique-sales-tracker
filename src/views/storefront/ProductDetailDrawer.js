@@ -104,13 +104,13 @@ export default function ProductDetailDrawer({ product, onClose }) {
           </div>
 
           <a className="pdp-full-link" href={`/shop/product/${selected.id}`}>
-            View full details &amp; recommended pairs ↗
+            View full details
           </a>
 
           <div className="shop-drawer-section shop-trust">
-            <div><strong>No account needed</strong><span>Sizes priced in GH₵</span></div>
-            <div><strong>Secure checkout</strong><span>Pay by card, mobile money or bank with Paystack</span></div>
-            <div><strong>Stock checked at payment</strong><span>We confirm your exact pair before it is recorded</span></div>
+            <div><strong>No account required</strong><span>Check out quickly as a guest.</span></div>
+            <div><strong>Secure payment</strong><span>Pay by card, mobile money, or bank transfer.</span></div>
+            <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
           </div>
 
           {catalog.sizeGuide?.rows?.length ? (

@@ -1,4 +1,4 @@
-# UI/UX Guide — Sneakwise POS
+# UI/UX Guide. Sneakwise POS
 
 This guide is the design input for the project. It replaces a formal imported UI/UX skill pack and is applied in the component library and screens.
 
@@ -85,7 +85,7 @@ Storefront style: dark green streetwear hero, high-contrast product cards, gold 
 
 - Empty: no products yet, no sales yet, no customers yet.
 - Loading: skeleton or simple "Loading…".
-- Offline: banner "Offline — sales will be queued".
+- Offline: banner "Offline. sales will be queued".
 - Queued: item in queue with count.
 - Error: inline message with a retry action.
 - Success: receipt number and total.

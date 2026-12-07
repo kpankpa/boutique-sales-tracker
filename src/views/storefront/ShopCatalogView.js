@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductCard from './ProductCard';
 import { groupProducts, normalizeProductName } from '../../viewmodels/storefront/groupProducts';
+import { money } from '../../viewmodels/storefront/cartMath';
 
 export default function ShopCatalogView() {
   const { catalog, loading, error } = useStorefront();
@@ -25,9 +26,9 @@ export default function ShopCatalogView() {
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [catalog.products, category]);
 
-  const products = useMemo(() => {
+  const baseGroups = useMemo(() => {
     const q = normalizeProductName(search);
-    const groups = groupProducts(catalog.products).filter((group) => {
+    return groupProducts(catalog.products).filter((group) => {
       if (category !== 'all' && group.category !== category) return false;
       if (size !== 'all' && !group.variants.some((variant) => variant.size === size)) return false;
       if (!q) return true;
@@ -39,10 +40,15 @@ export default function ShopCatalogView() {
         ...group.variants.map((variant) => variant.size)
       ].some((value) => normalizeProductName(value).includes(q));
     });
-    if (sort === 'price-asc') return [...groups].sort((a, b) => a.minPrice - b.minPrice);
-    if (sort === 'price-desc') return [...groups].sort((a, b) => b.maxPrice - a.maxPrice);
-    return groups;
-  }, [catalog.products, search, category, size, sort]);
+  }, [catalog.products, search, category, size]);
+
+  const featuredProducts = useMemo(() => baseGroups.filter((group) => group.featured), [baseGroups]);
+
+  const products = useMemo(() => {
+    if (sort === 'price-asc') return [...baseGroups].sort((a, b) => a.minPrice - b.minPrice);
+    if (sort === 'price-desc') return [...baseGroups].sort((a, b) => b.maxPrice - a.maxPrice);
+    return baseGroups;
+  }, [baseGroups, sort]);
 
   const selectCategory = (id) => {
     setCategory(id);
@@ -54,18 +60,44 @@ export default function ShopCatalogView() {
       <section className="shop-hero" style={{ backgroundImage: `url(${catalog.posterImageUrl || '/poster/Sneakwise-poster.png'})` }}>
         <div className="shop-hero-overlay" aria-hidden="true" />
         <div className="shop-hero-content">
-          <span className="shop-eyebrow">Sneakwise · Ghana</span>
-          <h1>Fresh pairs. Straight to your door.</h1>
-          <p>
-            Browse the latest sneakers and slides. Pick your exact size on the card,
-            build a bag and pay securely online — no account needed.
-          </p>
+          <span className="shop-eyebrow">Sneakwise, Ghana</span>
           <div className="shop-hero-actions">
-            <a className="btn btn-primary" href="#pairs">Shop the collection</a>
-            <a className="btn btn-secondary" href="/shop/cart">View bag</a>
+            <a className="btn btn-primary" href="#pairs">Shop collection</a>
           </div>
         </div>
       </section>
+
+      {featuredProducts.length > 0 && (
+        <section className="shop-featured-section" id="featured">
+          <div className="shop-featured-head">
+            <div>
+              <span className="shop-eyebrow">Curated selection</span>
+              <h2>Featured styles</h2>
+            </div>
+            <a href="#pairs">View all products</a>
+          </div>
+          <section className="shop-featured-grid" aria-label="Featured products">
+            {featuredProducts.map((group) => (
+              <article key={group.key} className="shop-featured-card">
+                <div className="shop-featured-media">
+                  {group.imageUrl ? (
+                    <img src={group.imageUrl} alt={group.name} />
+                  ) : (
+                    <div className="shop-product-placeholder" aria-hidden="true">👟</div>
+                  )}
+                  {!group.anyAvailable && <span className="shop-badge shop-badge-top shop-badge-sold">Sold out</span>}
+                  {group.featured && <span className="shop-badge shop-badge-top-right shop-badge-featured">Featured</span>}
+                </div>
+                <div className="shop-featured-body">
+                  <span className="shop-featured-category">{group.categoryLabel}</span>
+                  <h3><a href={`/shop/product/${group.primary.id}`}>{group.name}</a></h3>
+                  <span className="shop-featured-price">{money(group.minPrice)}</span>
+                </div>
+              </article>
+            ))}
+          </section>
+        </section>
+      )}
 
       <section className="shop-filters" id="pairs" aria-label="Product filters">
         <div className="shop-filter-row">
@@ -119,16 +151,16 @@ export default function ShopCatalogView() {
       </section>
 
       <div className="shop-result-line">
-        <strong>{loading ? 'Loading pairs…' : `${products.length} ${products.length === 1 ? 'style' : 'styles'}`}</strong>
-        <span>Prices in GH₵ · secure online checkout</span>
+        <strong>{loading ? 'Loading products...' : `${products.length} ${products.length === 1 ? 'style' : 'styles'}`}</strong>
+        <span>Prices shown in GHS. Secure online checkout.</span>
       </div>
 
       {error ? <div className="alert alert-error" role="status">{error}</div> : null}
 
       {!loading && products.length === 0 ? (
         <div className="shop-empty">
-          <strong>No pairs found</strong>
-          <p>Try another size or clear your search.</p>
+          <strong>No products found</strong>
+          <p>Try a different size, category, or search term.</p>
           <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setCategory('all'); setSize('all'); }}>
             Clear filters
           </button>

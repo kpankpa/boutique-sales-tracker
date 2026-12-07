@@ -121,8 +121,7 @@ export default function OrderConfirmationView({ reference }) {
               <strong>{money(order.total)}</strong>
             </div>
             <p className="muted">
-              A Paystack receipt was sent to the email you entered. Keep your order reference
-              handy if you need to contact us.
+              A payment receipt has been sent to your email. Keep your order reference for support or tracking.
             </p>
             <div className="shop-checkout-actions">
               <a className="btn btn-primary" href="/shop">Continue shopping</a>
@@ -140,13 +139,13 @@ export default function OrderConfirmationView({ reference }) {
 
         {(status === 'pending' || status === 'failed') && (
           <>
-            <span className="shop-empty-icon" aria-hidden="true">🧾</span>
+            <span className="shop-empty-icon" aria-hidden="true">⏳</span>
             <h1>{status === 'failed' ? 'Payment not completed' : 'Payment is still confirming'}</h1>
             <p className="muted">
-              {order?.message || 'Paystack has not confirmed this payment yet. If you were charged, it will settle shortly.'}
+              {order?.message || 'We have not received payment confirmation yet. If you were charged, the confirmation may arrive shortly.'}
             </p>
             <div className="shop-order-meta">
-              <div><span>Order reference</span><strong>{reference || '—'}</strong></div>
+              <div><span>Order reference</span><strong>{reference || '-'}</strong></div>
               {order?.total ? <div><span>Order total</span><strong>{money(order.total)}</strong></div> : null}
             </div>
             <div className="shop-checkout-actions">
@@ -163,7 +162,7 @@ export default function OrderConfirmationView({ reference }) {
 
         {status === 'error' && (
           <>
-            <span className="shop-empty-icon" aria-hidden="true">⚠️</span>
+            <span className="shop-empty-icon" aria-hidden="true">!</span>
             <h1>We could not confirm this order</h1>
             <p className="muted">{error}</p>
             <div className="shop-checkout-actions">

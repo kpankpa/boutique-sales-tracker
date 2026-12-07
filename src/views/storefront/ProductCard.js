@@ -50,7 +50,7 @@ export default function ProductCard({ group }) {
       : 'Available';
 
   const priceRange = group.minPrice !== group.maxPrice
-    ? `${money(group.minPrice)} – ${money(group.maxPrice)}`
+    ? `${money(group.minPrice)} - ${money(group.maxPrice)}`
     : null;
 
   return (
@@ -80,6 +80,8 @@ export default function ProductCard({ group }) {
             {saved ? '♥' : '♡'}
           </button>
           <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel}</span>
+          {!selected.available && <span className="shop-badge shop-badge-top shop-badge-sold">Sold out</span>}
+          {group.featured && <span className="shop-badge shop-badge-top-right shop-badge-featured">Featured</span>}
         </div>
 
         <div className="shop-product-body">

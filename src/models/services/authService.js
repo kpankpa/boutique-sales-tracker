@@ -63,7 +63,7 @@ export async function forgotLogin({ username }) {
 
 // Generates a temporary PIN (cashiers) or password (admins) so an admin can
 // help a locked-out staff member sign in. The temporary value must be changed
-// at next sign-in — there is no enforced change, so the admin should tell the
+// at next sign-in. There is no enforced change, so the admin should tell the
 // staff member to set their own PIN/password as soon as they can.
 export async function resetCredentials({ id, actorId }) {
   const targetId = Number(id);

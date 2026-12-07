@@ -16,9 +16,9 @@ export default function WishlistView() {
     return (
       <section className="shop-panel shop-empty">
         <span className="shop-empty-icon" aria-hidden="true">♡</span>
-        <h1>No saved pairs yet</h1>
-        <p>Tap the heart on any sneaker to keep it here for later.</p>
-        <a className="btn btn-primary" href="/shop">Find your pair</a>
+        <h1>No saved items yet</h1>
+        <p>Save products you like and come back to them anytime.</p>
+        <a className="btn btn-primary" href="/shop">Browse products</a>
       </section>
     );
   }

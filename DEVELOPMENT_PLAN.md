@@ -1,8 +1,8 @@
-# Development Plan — Sneakwise POS
+# Development Plan. Sneakwise POS
 
 **Scope:** One company, multiple branches. Browser installer, lightweight POS, authentication, small CRM, owner reporting, and a public Sneakwise storefront with cart, wishlist and WhatsApp checkout handoff. Owner notifications remain deferred but designed for.
 
-**Architecture:** MVVM (Model–View–ViewModel) on Next.js App Router.
+**Architecture:** MVVM (Model-View-ViewModel) on Next.js App Router.
 
 **Last updated:** 26 November 2026
 
@@ -12,24 +12,24 @@
 
 | Phase | Name | Outcome | Status |
 |---|---|---|---|
-| 0 | Discovery & baseline | Problem confirmed, scope agreed, constraints documented | Done — see `BA_Feasibility_Sales_Notification_App_Ghana.md` |
+| 0 | Discovery & baseline | Problem confirmed, scope agreed, constraints documented | Done. see `BA_Feasibility_Sales_Notification_App_Ghana.md` |
 | 1 | Foundations & installer | Database, design system, browser installer, auth, roles, branches | Done |
 | 2 | Core POS | Product catalogue, sale entry, offline queue, stock decrement, receipts | Done |
 | 3 | Small CRM | Customers, purchase history, credit, consent records | Done |
 | 4 | Admin & reporting | Daily summary, branch filters, audit log, notification outbox | Done |
-| 5 | Notifications (deferred) | Owner WhatsApp/SMS delivery worker reading the outbox | Deferred by owner — customer checkout handoff is Phase 10–12 |
+| 5 | Notifications (deferred) | Owner WhatsApp/SMS delivery worker reading the outbox | Deferred by owner. customer checkout handoff is Phase 10-12 |
 | 6 | Hardening | Backups, security review, DPC compliance, error handling | Done |
 | 7 | Deployment | Vercel + Neon/PostgreSQL, environment config, smoke tests | Done |
-| 8 | Pilot & iteration | Staff training, 2-week pilot, KPI review | In progress — pending storefront pilot |
-| 9 | Scale (optional) | Purchase orders, stock counts, GRA E-VAT, multi-company tenancy | Partial — barcode-first done; rest later |
+| 8 | Pilot & iteration | Staff training, 2-week pilot, KPI review | In progress. pending storefront pilot |
+| 9 | Scale (optional) | Purchase orders, stock counts, GRA E-VAT, multi-company tenancy | Partial. barcode-first done; rest later |
 | 10 | Storefront foundations | Public catalogue API, safe product projection, shop settings | Done |
 | 11 | Storefront browsing | Product grid, filters, product cards, wishlist | Done |
 | 12 | Cart & WhatsApp checkout | Persistent cart, structured order message, wa.me handoff | Done |
-| 13 | Storefront hardening & pilot | Mobile QA, stale-price guard, analytics, owner training | In progress — real-device QA and pilot pending |
+| 13 | Storefront hardening & pilot | Mobile QA, stale-price guard, analytics, owner training | In progress. real-device QA and pilot pending |
 
 ---
 
-## 2. Phase 0 — Discovery & baseline
+## 2. Phase 0. Discovery & baseline
 
 **Goal:** Confirm the business need and the constraints before writing code.
 
@@ -47,7 +47,7 @@
 
 ---
 
-## 3. Phase 1 — Foundations & installer
+## 3. Phase 1. Foundations & installer
 
 **Goal:** A fresh deployment can be set up entirely from the browser, and users can sign in with the right permissions.
 
@@ -75,7 +75,7 @@
 
 ---
 
-## 4. Phase 2 — Core POS
+## 4. Phase 2. Core POS
 
 **Goal:** A cashier can complete a sale quickly and accurately on a phone or browser.
 
@@ -93,7 +93,7 @@
 - Product search as the user types.
 - Favourite/fast-moving products pinned at the top.
 - Large touch targets for phone use.
-- Clear "Queued — will sync" state.
+- Clear "Queued. will sync" state.
 - Low-stock warning at point of sale.
 - Confirmation screen before final submit for high-value sales.
 
@@ -104,7 +104,7 @@
 
 ---
 
-## 5. Phase 3 — Small CRM
+## 5. Phase 3. Small CRM
 
 **Goal:** Keep customer records and credit sales in one place without turning into a marketing suite.
 
@@ -130,7 +130,7 @@
 
 ---
 
-## 6. Phase 4 — Admin & reporting
+## 6. Phase 4. Admin & reporting
 
 **Goal:** The owner can see what is happening across all branches.
 
@@ -156,7 +156,7 @@
 
 ---
 
-## 7. Phase 5 — Notifications (deferred)
+## 7. Phase 5. Notifications (deferred)
 
 **Goal:** Deliver owner alerts without changing POS code.
 
@@ -180,7 +180,7 @@
 
 ---
 
-## 8. Phase 6 — Hardening
+## 8. Phase 6. Hardening
 
 **Goal:** Make the system safe for real shop data.
 
@@ -195,10 +195,10 @@
 - DPC Act 843 compliance: privacy notice, consent, export/delete, data minimisation.
 
 ### Recommended features
-- Audit log retention policy — done via `npm run prune:audit` (`AUDIT_RETENTION_DAYS`, 30-day minimum).
-- Restore drill from a backup — done on 23 November 2026.
-- Dependency audit — `npm audit` reports 0 vulnerabilities.
-- Simple uptime check — `/api/status` is available for monitoring.
+- Audit log retention policy. done via `npm run prune:audit` (`AUDIT_RETENTION_DAYS`, 30-day minimum).
+- Restore drill from a backup. done on 23 November 2026.
+- Dependency audit. `npm audit` reports 0 vulnerabilities.
+- Simple uptime check. `/api/status` is available for monitoring.
 
 ### Exit criteria
 - No secret in source control.
@@ -207,7 +207,7 @@
 
 ---
 
-## 9. Phase 7 — Deployment
+## 9. Phase 7. Deployment
 
 **Goal:** Run on Vercel with a hosted PostgreSQL database.
 
@@ -228,14 +228,14 @@
 
 ---
 
-## 10. Phase 8 — Pilot & iteration
+## 10. Phase 8. Pilot & iteration
 
 **Status:** In progress. Internal POS hardening is complete; live staff pilot and storefront pilot are still pending.
 
 **Goal:** Prove value in a real boutique.
 
 ### Activities
-- Train 2–5 staff on POS, stock edits, manufacturer barcode scanning and transaction references.
+- Train 2-5 staff on POS, stock edits, manufacturer barcode scanning and transaction references.
 - Run for two weeks.
 - Compare baseline and post-pilot figures.
 - Add the public storefront to the pilot only after Phase 13 checks pass.
@@ -248,7 +248,7 @@
 
 ---
 
-## 11. Phase 9 — Scale (optional)
+## 11. Phase 9. Scale (optional)
 
 **Status:** Partial. Barcode-first labels and scan-to-fill are done; the remaining items are parked until after the storefront pilot.
 
@@ -297,10 +297,10 @@
 ## 11B. Senior engineer design
 
 **Routes**
-- `/shop` — catalogue, search, category and size filters, add-to-bag, wishlist toggle.
-- `/shop/cart` — quantities, removals, subtotal, checkout entry.
-- `/shop/wishlist` — saved models with add-to-bag action.
-- `/shop/checkout` — customer name, phone, payment preference, note, order preview and WhatsApp handoff.
+- `/shop`. catalogue, search, category and size filters, add-to-bag, wishlist toggle.
+- `/shop/cart`. quantities, removals, subtotal, checkout entry.
+- `/shop/wishlist`. saved models with add-to-bag action.
+- `/shop/checkout`. customer name, phone, payment preference, note, order preview and WhatsApp handoff.
 
 **Model / service**
 - `listPublicProducts()` returns only customer-safe fields.
@@ -322,7 +322,7 @@
 
 ---
 
-## 12. Phase 10 — Storefront foundations
+## 12. Phase 10. Storefront foundations
 
 **Goal:** Expose a safe catalogue and let the owner control the WhatsApp destination.
 
@@ -341,7 +341,7 @@
 
 ---
 
-## 13. Phase 11 — Storefront browsing
+## 13. Phase 11. Storefront browsing
 
 **Goal:** A shopper can find a pair on a phone.
 
@@ -364,7 +364,7 @@
 
 ---
 
-## 14. Phase 12 — Cart and WhatsApp checkout
+## 14. Phase 12. Cart and WhatsApp checkout
 
 **Goal:** The chosen items become one complete WhatsApp order request.
 
@@ -383,7 +383,7 @@
 
 ---
 
-## 15. Phase 13 — Storefront hardening and pilot
+## 15. Phase 13. Storefront hardening and pilot
 
 **Goal:** Make the public flow safe for real customers.
 

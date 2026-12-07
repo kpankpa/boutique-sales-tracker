@@ -165,7 +165,7 @@ export default function AdminView() {
 
     setEditingProductId(null);
     setProduct((current) => ({ ...current, barcode: code }));
-    setProductScanStatus('No saved item matches that barcode. It is entered below — add the product details and save.');
+    setProductScanStatus('No saved item matches that barcode. It is entered below. Add the product details and save.');
   }
 
   const handleHardwareScan = (code, target) => {
@@ -686,9 +686,9 @@ export default function AdminView() {
                   ),
                   render: (row) => row.image_url
                     ? <img className="table-thumb" src={row.image_url} alt="" loading="lazy" />
-                    : <span className="muted">—</span> },
+                    : <span className="muted">-</span> },
                 { key: 'name', label: 'Name', editable: true, render: (row) => row.name },
-                { key: 'size', label: 'Size', editable: true, editValue: (row) => row.size || '', render: (row) => row.size || '—' },
+                { key: 'size', label: 'Size', editable: true, editValue: (row) => row.size || '', render: (row) => row.size || '-' },
                 { key: 'barcode', label: 'Barcode', editable: true,
                   editValue: (row) => row.barcode || '',
                   editRender: (value, onChange) => (
@@ -697,7 +697,7 @@ export default function AdminView() {
                       <Button variant="secondary" onClick={() => setScanTarget({ title: 'Scan barcode', apply: (code) => onChange(code) })}>Scan</Button>
                     </div>
                   ),
-                  render: (row) => row.barcode || '—' },
+                  render: (row) => row.barcode || '-' },
                 { key: 'category', label: 'Category', editable: true,
                   editValue: (row) => row.category || 'other',
                   editRender: (value, onChange) => (
@@ -707,7 +707,7 @@ export default function AdminView() {
                   ),
                   render: (row) => resolveCategoryLabel(row.category) },
                 { key: 'price', label: 'Price', editable: true, editType: 'number', editValue: (row) => String(row.price ?? ''), render: (row) => money(row.price) },
-                { key: 'cost', label: 'Cost', editable: true, editType: 'number', editValue: (row) => String(row.cost ?? ''), render: (row) => row.cost != null ? money(row.cost) : '—' },
+                { key: 'cost', label: 'Cost', editable: true, editType: 'number', editValue: (row) => String(row.cost ?? ''), render: (row) => row.cost != null ? money(row.cost) : '-' },
                 { key: 'status', label: 'Status', render: (row) => row.active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge> },
                 { key: 'action', label: '', render: (row, helpers) => inlineActions(row, helpers, (
                   <>
@@ -902,8 +902,8 @@ export default function AdminView() {
               })}
               columns={[
                 { key: 'name', label: 'Name', editable: true, render: (row) => row.name },
-                { key: 'phone', label: 'Phone', editable: true, render: (row) => row.phone || '—' },
-                { key: 'email', label: 'Email', editable: true, render: (row) => row.email || '—' },
+                { key: 'phone', label: 'Phone', editable: true, render: (row) => row.phone || '-' },
+                { key: 'email', label: 'Email', editable: true, render: (row) => row.email || '-' },
                 { key: 'status', label: 'Status', render: (row) => row.active === 0 ? <Badge>Inactive</Badge> : <Badge tone="success">Active</Badge> },
                 { key: 'action', label: '', render: (row, helpers) => inlineActions(row, helpers, (
                   <>
@@ -962,7 +962,7 @@ export default function AdminView() {
               { key: 'branch', label: 'Branch', render: (row) => row.branch_name },
               { key: 'cashier', label: 'Cashier', render: (row) => row.cashier_name },
               { key: 'payment', label: 'Payment', render: (row) => row.payment_method },
-              { key: 'transaction', label: 'Transaction ID', render: (row) => row.transaction_ref || <span className="muted">—</span> },
+              { key: 'transaction', label: 'Transaction ID', render: (row) => row.transaction_ref || <span className="muted">-</span> },
               { key: 'total', label: 'Total', render: (row) => money(row.total) }
             ]}
             rows={filteredSales}
@@ -1017,7 +1017,7 @@ export default function AdminView() {
                     return <Badge>{row.status}</Badge>;
                   }
                 },
-                { key: 'receipt', label: 'Receipt', render: (row) => row.receipt_no || <span className="muted">—</span> },
+                { key: 'receipt', label: 'Receipt', render: (row) => row.receipt_no || <span className="muted">-</span> },
                 { key: 'total', label: 'Total', render: (row) => money(row.total) },
                 {
                   key: 'actions',
@@ -1235,14 +1235,27 @@ export default function AdminView() {
 
       {admin.tab === 'Insights' && (
         <div className="stack">
-          <div className="stats-grid">
-            <Card><p className="stat-label">Shop views</p><p className="stat-value">{analyticsByName('shop_view')}</p></Card>
-            <Card><p className="stat-label">Product opens</p><p className="stat-value">{analyticsByName('product_open')}</p></Card>
-            <Card><p className="stat-label">Add to bag</p><p className="stat-value">{analyticsByName('add_to_cart')}</p></Card>
-            <Card><p className="stat-label">Paid orders</p><p className="stat-value">{analyticsByName('payment_succeeded')}</p></Card>
+          <div className="metric-grid">
+            <div className="metric">
+              <span>Shop views</span>
+              <strong>{analyticsByName('shop_view')}</strong>
+            </div>
+            <div className="metric">
+              <span>Product opens</span>
+              <strong>{analyticsByName('product_open')}</strong>
+            </div>
+            <div className="metric">
+              <span>Add to bag</span>
+              <strong>{analyticsByName('add_to_cart')}</strong>
+            </div>
+            <div className="metric">
+              <span>Paid orders</span>
+              <strong>{analyticsByName('payment_succeeded')}</strong>
+            </div>
           </div>
           <Card title="Storefront analytics" subtitle="Privacy-safe counts only. No names, phone numbers, addresses or payment details are stored.">
-            <Table
+            <DataTable
+              sortable
               columns={[
                 { key: 'eventName', label: 'Event' },
                 { key: 'events', label: 'Events' },
@@ -1253,7 +1266,8 @@ export default function AdminView() {
             />
           </Card>
           <Card title="Top products" subtitle="Based on product opens, add-to-bag and support clicks.">
-            <Table
+            <DataTable
+              sortable
               columns={[
                 { key: 'name', label: 'Product' },
                 { key: 'sku', label: 'SKU' },
@@ -1298,7 +1312,7 @@ export default function AdminView() {
               </Field>
               <Field
                 label="Support WhatsApp number"
-                hint="Optional support contact only — orders are paid online. Include the country code; a Ghana 0… number is converted to 233… automatically."
+                hint="Optional support contact only. Orders are paid online. Include the country code; a Ghana 0… number is converted to 233… automatically."
               >
                 <Input
                   type="tel"
@@ -1415,7 +1429,7 @@ export default function AdminView() {
                 <strong>
                   {orderDetail.customerPhone
                     ? <a href={`tel:${String(orderDetail.customerPhone).replace(/[^\d+]/g, '')}`}>{orderDetail.customerPhone}</a>
-                    : '—'}
+                    : '-'}
                 </strong>
               </div>
               <div>
@@ -1423,21 +1437,21 @@ export default function AdminView() {
                 <strong>
                   {orderDetail.customerEmail
                     ? <a href={`mailto:${orderDetail.customerEmail}`}>{orderDetail.customerEmail}</a>
-                    : '—'}
+                    : '-'}
                 </strong>
               </div>
-              <div><span>Fulfilment branch</span><strong>{orderDetail.branchName || '—'}</strong></div>
+              <div><span>Fulfilment branch</span><strong>{orderDetail.branchName || '-'}</strong></div>
               <div><span>Delivery</span><strong>{orderDetail.deliveryOption}</strong></div>
               <div><span>Address</span><strong>{orderDetail.deliveryAddress || 'Pickup / not provided'}</strong></div>
               <div><span>Payment</span><strong>{orderDetail.paymentChannel ? String(orderDetail.paymentChannel).replace(/_/g, ' ') : 'Paystack'}</strong></div>
-              <div><span>Paystack reference</span><strong>{orderDetail.paymentReference || '—'}</strong></div>
-              <div><span>Paid at</span><strong>{orderDetail.paidAt ? dateTime(orderDetail.paidAt) : '—'}</strong></div>
+              <div><span>Paystack reference</span><strong>{orderDetail.paymentReference || '-'}</strong></div>
+              <div><span>Paid at</span><strong>{orderDetail.paidAt ? dateTime(orderDetail.paidAt) : '-'}</strong></div>
               <div>
                 <span>Receipt</span>
                 <strong>
                   {orderDetail.receiptNo
                     ? <button type="button" className="link-button" onClick={() => openReceipt(orderDetail.receiptNo)}>{orderDetail.receiptNo}</button>
-                    : '—'}
+                    : '-'}
                 </strong>
               </div>
             </div>
@@ -1533,7 +1547,7 @@ export default function AdminView() {
       )}
 
       {showLabelSheet && (
-        <Modal title={`Label sheet — ${filteredProducts.length} item${filteredProducts.length === 1 ? '' : 's'}`} onClose={() => setShowLabelSheet(false)}>
+        <Modal title={`Label sheet - ${filteredProducts.length} item${filteredProducts.length === 1 ? '' : 's'}`} onClose={() => setShowLabelSheet(false)}>
           <p className="muted no-print">One barcode label per item, using the current search filter. Manufacturer barcode where saved, otherwise a Code 128 item-code barcode. Print on A4 and cut along the gaps.</p>
           <div className="print-area label-sheet">
             {filteredProducts.map((row) => {

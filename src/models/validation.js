@@ -54,7 +54,7 @@ export function normalizeBarcode(value) {
   // codes typed from a printed label tolerant of accidental gaps.
   const barcode = String(value).trim().toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9][A-Z0-9\-_.]{2,63}$/.test(barcode)) {
-    throw new AppError('Barcode must be 3–64 characters: EAN/UPC digits, letters, dashes, dots or underscores.');
+    throw new AppError('Barcode must be 3-64 characters: EAN/UPC digits, letters, hyphens, dots, or underscores.');
   }
   return barcode;
 }

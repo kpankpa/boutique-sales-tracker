@@ -167,7 +167,7 @@ export function useAdmin() {
     setMessage('');
     try {
       const data = await apiPost('/auth/reset', { id: userId });
-      setMessage(`${data.name} (${data.username}) — temporary ${data.type}: ${data.temporary}. Share this with them privately.`);
+      setMessage(`${data.name} (${data.username}). Temporary ${data.type}: ${data.temporary}. Share this with them privately.`);
       await load(tab);
       return data;
     } catch (failure) {

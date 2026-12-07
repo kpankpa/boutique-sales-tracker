@@ -11,7 +11,7 @@ function statusInfo(order) {
   if (order.status === 'paid' && !order.needsAction) {
     return { tone: 'success', label: order.receiptNo ? 'Paid and fulfilled' : 'Paid' };
   }
-  if (order.status === 'paid') return { tone: 'warning', label: 'Paid — being prepared' };
+  if (order.status === 'paid') return { tone: 'warning', label: 'Paid: being prepared' };
   if (order.status === 'failed') return { tone: 'danger', label: 'Payment not completed' };
   if (order.status === 'cancelled') return { tone: 'neutral', label: 'Cancelled' };
   return { tone: 'neutral', label: 'Awaiting payment' };
@@ -107,11 +107,11 @@ export default function OrderTrackingView() {
           </label>
           <div className="shop-checkout-actions">
             <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Looking up…' : 'Track order'}
+              {loading ? 'Checking...' : 'Track order'}
             </button>
             {supportUrl && (
               <a className="btn btn-secondary" href={supportUrl} target="_blank" rel="noopener noreferrer">
-                Ask for help
+                Contact support
               </a>
             )}
           </div>

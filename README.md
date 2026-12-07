@@ -4,7 +4,7 @@ Till, stock and customer tracker for **Sneakwise**, a sneaker boutique in Ghana.
 
 ## Current phase
 
-Phases 1–4, 6–7 and 10–12 of `DEVELOPMENT_PLAN.md` are implemented. The current storefront pass adds Paystack online payments, paid-order fulfilment and privacy-safe analytics:
+Phases 1-4, 6-7 and 10-12 of `DEVELOPMENT_PLAN.md` are implemented. The current storefront pass adds Paystack online payments, paid-order fulfilment and privacy-safe analytics:
 
 - Browser installer at `/staff/install`
 - Admin and cashier authentication with role and branch scoping
@@ -80,19 +80,19 @@ Development defaults to `DATABASE_URL=file:data/pos.db`. The `data` folder is cr
 5. Optionally load sample products and customers.
 6. Finish. The installer locks itself.
 
-Sign in as the admin, then create cashiers under **Admin → Staff**. Cashiers can sign in with a 4–6 digit PIN.
+Sign in as the admin, then create cashiers under **Admin → Staff**. Cashiers can sign in with a 4-6 digit PIN.
 
 ## Offline sales and stock conflicts
 
-When the browser is offline, a sale is written to a Dexie table in IndexedDB — not to `localStorage`. Each record keeps its own `clientRef`, status and conflict details, so a crash or refresh cannot lose it. A single-flight sync runs on startup, on the `online` event, and when **Sync now** is tapped. A record left in `syncing` by a closed tab is reset to `pending` on the next load.
+When the browser is offline, a sale is written to a Dexie table in IndexedDB. not to `localStorage`. Each record keeps its own `clientRef`, status and conflict details, so a crash or refresh cannot lose it. A single-flight sync runs on startup, on the `online` event, and when **Sync now** is tapped. A record left in `syncing` by a closed tab is reset to `pending` on the next load.
 
 The server treats `clientRef` as an idempotency key: a retry returns the original receipt instead of creating a second sale. Stock is checked inside the same transaction that writes the sale, so stock can never go negative.
 
 If stock moved after the sale was queued, the server returns `400` with `INSUFFICIENT_STOCK` and the item details. The sale stays in the outbox with status `conflict` and appears in the POS. The cashier or admin can:
 
-- **Add stock** — a positive adjustment for that branch, then **Retry sale**. Cashiers may only add stock in their own branch; reducing stock is admin-only.
-- **Retry sale** — resends the same `clientRef`; a successful record leaves the outbox.
-- **Void sale** — removes the unsynced sale from the device.
+- **Add stock**. a positive adjustment for that branch, then **Retry sale**. Cashiers may only add stock in their own branch; reducing stock is admin-only.
+- **Retry sale**. resends the same `clientRef`; a successful record leaves the outbox.
+- **Void sale**. removes the unsynced sale from the device.
 
 Admins also have **Admin → Stock** for deliveries, stock counts and write-offs. Every item/branch row is editable straight from the table: click the pencil in the **On hand** column, type the new quantity (or use the −/+ steppers), then press the check to save or the × to cancel. The app sends the difference as an audited adjustment, so stock can never go negative. A branch filter sits in the card header for busy shops. Every adjustment is written to the audit log.
 
@@ -100,8 +100,8 @@ Admins also have **Admin → Stock** for deliveries, stock counts and write-offs
 
 Products have a `category` and optional `size`. New installs are sneaker-focused:
 
-- **Sneakers**: EU sizes (36–47), custom allowed.
-- **Slides & sandals**: EU sizes (36–47).
+- **Sneakers**: EU sizes (36-47), custom allowed.
+- **Slides & sandals**: EU sizes (36-47).
 - **Sneaker extras / Other**: no size, or custom; kept for POS use and never published to shoppers.
 
 A one-time cleanup removes legacy dresses, bags, belts, old sandals and QA seed items from the admin catalogue along with their stock and sale lines. `GET /api/shop/catalog` publishes only sneakers and slides; "Sneaker extras / Other" stays staff-only.
@@ -143,9 +143,9 @@ Privacy-safe counters are sent to `POST /api/shop/events` with an anonymous brow
 
 ## Barcode scanning
 
-The shop is barcode-first. Every product can carry the manufacturer barcode printed on its shoe box (EAN-13, UPC-A, EAN-8, Code 128, or any 3–64 character code of letters, digits, dashes, dots or underscores). Barcodes are unique across the catalogue; item codes (SKUs) still work everywhere as a fallback.
+The shop is barcode-first. Every product can carry the manufacturer barcode printed on its shoe box (EAN-13, UPC-A, EAN-8, Code 128, or any 3-64 character code of letters, digits, dashes, dots or underscores). Barcodes are unique across the catalogue; item codes (SKUs) still work everywhere as a fallback.
 
-**Hardware scanners (USB/Bluetooth keyboard-wedge):** plug the scanner in and scan anywhere on the POS screen — no setup needed. The app detects the fast keystroke burst (≥4 characters within 1.5 s, terminated by Enter/Tab) and adds the item to the cart, even when no input is focused. Scanning into a focused text field fills that field instead. The same works in Admin for assigning barcodes.
+**Hardware scanners (USB/Bluetooth keyboard-wedge):** plug the scanner in and scan anywhere on the POS screen. no setup needed. The app detects the fast keystroke burst (≥4 characters within 1.5 s, terminated by Enter/Tab) and adds the item to the cart, even when no input is focused. Scanning into a focused text field fills that field instead. The same works in Admin for assigning barcodes.
 
 **Camera scanning:** tap **Scan with camera** on the POS (or **Scan** next to a barcode field in Admin). The modal uses the browser's native `BarcodeDetector` when available and falls back to a lazy-loaded ZXing decoder (EAN/UPC, Code 128/39/93, ITF, Codabar). QR codes are intentionally not read. It supports the torch on capable phones, beeps and flashes on each hit, ignores repeat reads of the same code for 2.5 s, and offers manual entry when the camera is unavailable or the barcode is damaged. Camera access requires HTTPS or `localhost`.
 
@@ -157,7 +157,7 @@ The shop is barcode-first. Every product can carry the manufacturer barcode prin
 
 **Missing, duplicate or damaged barcodes:** missing manufacturer barcodes use the internal Code 128 SKU fallback on labels. Duplicate barcodes are blocked by both the app and a unique database index. For a damaged barcode, type the number printed underneath it into the POS field or the scanner modal's manual entry; the same barcode-first lookup applies.
 
-**Payment transaction IDs:** choosing **Mobile money** or **Card** reveals a **Transaction ID** field. Enter the reference from the MoMo confirmation message or the card terminal approval code — the sale cannot be completed without it, including when queued offline. The reference is saved on the sale, shown on the printed receipt, and appears in Admin → Sales, where you can also search by it. Cash and credit sales do not store a transaction ID.
+**Payment transaction IDs:** choosing **Mobile money** or **Card** reveals a **Transaction ID** field. Enter the reference from the MoMo confirmation message or the card terminal approval code. the sale cannot be completed without it, including when queued offline. The reference is saved on the sale, shown on the printed receipt, and appears in Admin → Sales, where you can also search by it. Cash and credit sales do not store a transaction ID.
 
 **Receipts:** completing a sale opens a printable receipt with a Code 128 barcode of the receipt number. Tap any receipt number in POS or Admin → Sales (or **Scan receipt** with the camera) to reopen it. Receipt lookup is branch-scoped for cashiers. Printing uses the browser print dialog; only the receipt/label area prints.
 
@@ -165,7 +165,7 @@ The shop is barcode-first. Every product can carry the manufacturer barcode prin
 
 Admin → Products has a **Choose photo** picker in the add form and in each row's **Edit** mode. Images are resized to at most 900px and compressed to JPEG in the browser before being saved, so photos stay small even when uploaded from a phone. POS product cards and the Admin table show thumbnails; removing a photo is a click away.
 
-When S3 is configured, the server issues a short-lived presigned PUT URL and the browser uploads straight to the bucket; the stored value is a public HTTPS URL. Without S3 (the default for local development), the compressed image is stored inline as a data URL on the product — no external service required. Both stores are accepted by the API, so switching to S3 later does not break existing products.
+When S3 is configured, the server issues a short-lived presigned PUT URL and the browser uploads straight to the bucket; the stored value is a public HTTPS URL. Without S3 (the default for local development), the compressed image is stored inline as a data URL on the product. no external service required. Both stores are accepted by the API, so switching to S3 later does not break existing products.
 
 For S3, create a bucket with public object reads (or point `S3_PUBLIC_BASE_URL` at your CDN) and add a CORS rule allowing `PUT` from your app's origin, e.g.:
 

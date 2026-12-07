@@ -108,9 +108,9 @@ export default function CheckoutView() {
     return (
       <section className="shop-panel shop-empty">
         <span className="shop-empty-icon" aria-hidden="true">🧾</span>
-        <h1>Nothing to check out</h1>
-        <p>Add a pair to your bag first.</p>
-        <a className="btn btn-primary" href="/shop">Browse sneakers</a>
+        <h1>Your bag is empty</h1>
+        <p>Add a product to your bag before checking out.</p>
+        <a className="btn btn-primary" href="/shop">Browse products</a>
       </section>
     );
   }
@@ -175,7 +175,7 @@ export default function CheckoutView() {
               className="input shop-textarea"
               value={form.address}
               onChange={(event) => setField('address', event.target.value)}
-              placeholder="e.g. 12 Oxford Street, Osu, Accra — blue gate beside the pharmacy"
+              placeholder="e.g. 12 Oxford Street, Osu, Accra. Blue gate beside the pharmacy"
               maxLength={240}
               rows={2}
               required={needsAddress}
@@ -187,7 +187,7 @@ export default function CheckoutView() {
               className="input shop-textarea"
               value={form.note}
               onChange={(event) => setField('note', event.target.value)}
-              placeholder="Optional — landmark, preferred delivery time, etc."
+              placeholder="Optional. Landmark, preferred delivery time, etc."
               maxLength={300}
               rows={3}
             />
@@ -213,10 +213,9 @@ export default function CheckoutView() {
         {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
 
         <p className="muted shop-pay-note">
-          You will be redirected to Paystack to pay securely by card, mobile money or bank.
-          Sneakwise only records the sale after Paystack confirms the payment.
-          By paying you agree to the delivery choice and fee shown above. If a pair sells out
-          before your payment settles, we will contact you to swap or refund it.
+          You will be redirected to Paystack to complete payment by card, mobile money, or bank transfer.
+          Your order is recorded only after Paystack confirms payment. If an item sells out before payment is confirmed,
+          we will contact you to arrange a refund or replacement.
         </p>
       </section>
 
