@@ -279,7 +279,7 @@ export default function CheckoutView() {
         {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
 
         <p className="muted shop-pay-note">
-          Pay by card, mobile money, or bank transfer. Your order is confirmed once payment succeeds.
+          Pay by card or mobile money. Your order is confirmed once payment succeeds.
           If your chosen size becomes unavailable before then, we will contact you to arrange a refund or suitable alternative.
         </p>
       </section>

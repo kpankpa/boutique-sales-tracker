@@ -110,7 +110,7 @@ export default function ProductDetailDrawer({ product, onClose }) {
 
           <div className="shop-drawer-section shop-trust">
             <div><strong>No account required</strong><span>Check out quickly as a guest.</span></div>
-            <div><strong>Secure payment</strong><span>Pay by card, mobile money, or bank transfer.</span></div>
+            <div><strong>Secure payment</strong><span>Pay by card or mobile money.</span></div>
             <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
           </div>
 

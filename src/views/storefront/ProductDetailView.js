@@ -179,14 +179,14 @@ export default function ProductDetailView({ productId }) {
           </div>
 
           <div className="shop-trust pdp-trust">
-            <div><strong>Secure payment</strong><span>Pay by card, mobile money, or bank transfer.</span></div>
+            <div><strong>Secure payment</strong><span>Pay by card or mobile money.</span></div>
             <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
             <div><strong>Clear delivery fees</strong><span>Delivery options and fees are shown at checkout.</span></div>
           </div>
 
           <div className="pdp-preferences">
             <span><small>Delivery options</small>{deliveryLabels || 'Selected at checkout'}</span>
-            <span><small>Payment methods</small>Card, mobile money, or bank transfer</span>
+            <span><small>Payment methods</small>Card or mobile money</span>
           </div>
 
           {guide?.rows?.length ? (
