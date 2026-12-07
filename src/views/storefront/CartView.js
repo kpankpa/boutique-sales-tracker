@@ -9,7 +9,9 @@ export default function CartView() {
   if (cart.length === 0) {
     return (
       <section className="shop-panel shop-empty">
-        <span className="shop-empty-icon" aria-hidden="true">🛍️</span>
+        <span className="shop-empty-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8V6a6 6 0 1 1 12 0v2"/><path d="M3 8h18l-1 13H4L3 8Z"/></svg>
+        </span>
         <h1>Your bag is empty</h1>
         <p>Add a pair you like and it will appear here.</p>
         <a className="btn btn-primary" href="/shop">Browse products</a>
@@ -25,17 +27,17 @@ export default function CartView() {
             <span className="shop-eyebrow">Your selection</span>
             <h1>Shopping bag</h1>
           </div>
-          <span className="muted">{cart.length} {cart.length === 1 ? 'line' : 'lines'}</span>
+          <span className="muted">{cart.length} {cart.length === 1 ? 'item' : 'items'}</span>
         </div>
         <div className="shop-lines">
           {cart.map((item) => (
             <article className="shop-line" key={item.key}>
               <div className="shop-line-media">
-                {item.imageUrl ? <img src={item.imageUrl} alt="" /> : <span aria-hidden="true">👟</span>}
+                {item.imageUrl ? <img src={item.imageUrl} alt="" /> : <span aria-hidden="true">SW</span>}
               </div>
               <div className="shop-line-info">
                 <strong>{item.name}</strong>
-                <span>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} · {item.sku}</span>
+                <span>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} | {item.sku}</span>
                 <span className="muted">{money(item.price)} each</span>
               </div>
               <div className="shop-line-actions">
@@ -45,7 +47,7 @@ export default function CartView() {
                     onClick={() => updateQty(item.key, item.qty - 1)}
                     aria-label={`Remove one ${item.name}`}
                   >
-                    −
+                    -
                   </button>
                   <span>{item.qty}</span>
                   <button
@@ -86,7 +88,7 @@ export default function CartView() {
           Continue to secure checkout
         </a>
         <p className="muted">
-          Payment is processed securely by Paystack. Stock is confirmed before your order is completed.
+          Pay securely with Paystack. Some delivery options have a flat fee, while others are confirmed after order review before dispatch.
         </p>
       </aside>
     </div>

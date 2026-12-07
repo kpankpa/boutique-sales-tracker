@@ -1,5 +1,5 @@
-const cacheName = 'sneakwise-pos-v2';
-const shell = ['/', '/shop', '/manifest.json', '/icon.svg'];
+const cacheName = 'sneakwise-pos-v3';
+const shell = ['/', '/shop', '/manifest.json', '/icon.svg', '/sneakwise-Logo-nobg.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell)));

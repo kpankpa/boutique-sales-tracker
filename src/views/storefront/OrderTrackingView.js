@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react';
 import { apiPost } from '../../viewmodels/api';
 import { useStorefront } from './StorefrontProvider';
 import { money } from '../../viewmodels/storefront/cartMath';
-import { dateTime } from '../format';
+import { dateTime, formatDeliveryLabel } from '../format';
 import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 
 function statusInfo(order) {
   if (order.status === 'paid' && !order.needsAction) {
     return { tone: 'success', label: order.receiptNo ? 'Paid and fulfilled' : 'Paid' };
   }
-  if (order.status === 'paid') return { tone: 'warning', label: 'Paid: being prepared' };
+  if (order.status === 'paid') return { tone: 'warning', label: 'Paid, being prepared' };
   if (order.status === 'failed') return { tone: 'danger', label: 'Payment not completed' };
   if (order.status === 'cancelled') return { tone: 'neutral', label: 'Cancelled' };
   return { tone: 'neutral', label: 'Awaiting payment' };
@@ -62,6 +62,9 @@ export default function OrderTrackingView() {
   );
 
   const status = order ? statusInfo(order) : null;
+  const deliveryFeeText = order?.deliveryFeeStatus === 'quoted'
+    ? 'To be confirmed'
+    : (Number(order?.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free');
 
   return (
     <div className="shop-page shop-two-col">
@@ -133,18 +136,23 @@ export default function OrderTrackingView() {
               <div><span>Placed</span><strong>{dateTime(order.createdAt)}</strong></div>
               {order.paidAt && <div><span>Paid</span><strong>{dateTime(order.paidAt)}</strong></div>}
               {order.receiptNo && <div><span>Receipt</span><strong>{order.receiptNo}</strong></div>}
-              <div><span>Delivery</span><strong>{order.deliveryOption}</strong></div>
+              <div><span>Delivery</span><strong>{formatDeliveryLabel(order.deliveryOption)}</strong></div>
               {order.deliveryAddress && <div><span>Address</span><strong>{order.deliveryAddress}</strong></div>}
             </div>
 
             {order.message && <div className="alert alert-warn" role="status">{order.message}</div>}
+            {order.deliveryFeeStatus === 'quoted' && (
+              <div className="alert alert-warn" role="status">
+                Delivery fee is to be confirmed. Sneakwise will contact you before dispatch.
+              </div>
+            )}
 
             <div className="shop-preview-lines">
               {(order.lines || []).map((line) => (
                 <div className="shop-preview-row" key={`${line.sku}-${line.size || ''}`}>
                   <span>
-                    <strong>{line.qty} × {line.name}</strong>
-                    <small>{line.size ? `Size: ${line.size}` : 'One size'} · {line.sku}</small>
+                    <strong>{line.qty} x {line.name}</strong>
+                    <small>{line.size ? `Size: ${line.size}` : 'One size'} | {line.sku}</small>
                   </span>
                   <strong>{money(line.lineTotal)}</strong>
                 </div>
@@ -156,7 +164,7 @@ export default function OrderTrackingView() {
             </div>
             <div className="shop-summary-row">
               <span>Delivery</span>
-              <strong>{Number(order.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free'}</strong>
+              <strong>{deliveryFeeText}</strong>
             </div>
             <div className="shop-summary-total">
               <span>{order.status === 'paid' ? 'Paid' : 'Total'}</span>
@@ -169,7 +177,7 @@ export default function OrderTrackingView() {
               </a>
             </div>
             {!order.paid && order.status !== 'failed' && (
-              <p className="muted">If you have just paid, give Paystack a few seconds and refresh this page.</p>
+              <p className="muted">Payment confirmation can take a few seconds. Please wait, then refresh this page.</p>
             )}
           </>
         )}

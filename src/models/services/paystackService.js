@@ -30,11 +30,16 @@ async function paystackRequest(path, options = {}) {
     );
   }
 
+  const controller = new AbortController();
+  const timeoutMs = Number(process.env.PAYSTACK_TIMEOUT_MS) || 15000;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let response;
   try {
     response = await fetch(`${baseUrl()}${path}`, {
       ...options,
       cache: 'no-store',
+      signal: controller.signal,
       headers: {
         Authorization: `Bearer ${secret}`,
         'Content-Type': 'application/json',
@@ -42,8 +47,14 @@ async function paystackRequest(path, options = {}) {
       }
     });
   } catch (failure) {
-    console.error('[paystack] network error', failure);
-    throw new AppError('Could not reach Paystack. Please try again.', 'PAYSTACK_UNREACHABLE');
+    const aborted = failure?.name === 'AbortError';
+    console.error('[paystack] network error', { aborted, message: failure?.message });
+    throw new AppError(
+      aborted ? 'Paystack took too long to respond. Please try again.' : 'Could not reach Paystack. Please try again.',
+      'PAYSTACK_UNREACHABLE'
+    );
+  } finally {
+    clearTimeout(timer);
   }
 
   const body = await response.json().catch(() => ({}));

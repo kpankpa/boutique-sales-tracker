@@ -2,19 +2,21 @@ import { database } from '../database';
 
 const orderColumns = `o.id, o.reference, o.status, o.branch_id, b.name AS branch_name,
   o.customer_id, o.customer_name, o.customer_phone, o.customer_email,
-  o.delivery_option, o.delivery_address, o.delivery_fee, o.note, o.subtotal, o.total, o.currency,
+  o.delivery_option, o.delivery_address, o.delivery_fee, o.delivery_fee_status, o.note, o.subtotal, o.total, o.currency,
   o.payment_channel, o.payment_reference, o.paid_at, o.sale_id, o.receipt_no,
   o.fulfilment_error, o.created_at, o.updated_at`;
 
 export async function insertOnlineOrder({
   reference,
   branchId,
+  customerId,
   customerName,
   customerPhone,
   customerEmail,
   deliveryOption,
   deliveryAddress,
   deliveryFee,
+  deliveryFeeStatus = 'fixed',
   note,
   subtotal,
   total,
@@ -22,18 +24,20 @@ export async function insertOnlineOrder({
 }, executor = database) {
   const result = await executor.execute({
     sql: `INSERT INTO online_orders
-          (reference, branch_id, customer_name, customer_phone, customer_email,
-           delivery_option, delivery_address, delivery_fee, note, subtotal, total, currency)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (reference, branch_id, customer_id, customer_name, customer_phone, customer_email,
+           delivery_option, delivery_address, delivery_fee, delivery_fee_status, note, subtotal, total, currency)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       reference,
       branchId,
+      customerId || null,
       customerName,
       customerPhone,
       customerEmail,
       deliveryOption,
       deliveryAddress || null,
       deliveryFee,
+      deliveryFeeStatus,
       note ?? null,
       subtotal,
       total,

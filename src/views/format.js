@@ -1,9 +1,9 @@
 export function money(value) {
-  return `GH₵ ${Number(value || 0).toFixed(2)}`;
+  return `GHS ${Number(value || 0).toFixed(2)}`;
 }
 
 export function dateTime(value) {
-  if (!value) return '—';
+  if (!value) return '-';
   const normalized = String(value).replace(' ', 'T');
   const date = new Date(normalized.endsWith('Z') ? normalized : `${normalized}Z`);
   if (Number.isNaN(date.getTime())) return String(value);
@@ -13,4 +13,15 @@ export function dateTime(value) {
     hour: '2-digit',
     minute: '2-digit'
   });
+}
+
+export function formatDeliveryLabel(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  const parts = raw
+    .split(/\s+[\u2013\u2014-]\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return raw;
+  return `${parts[0]}, ${parts.slice(1).join(', ')}`;
 }

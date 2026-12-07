@@ -196,6 +196,7 @@ const schema = [
     price REAL NOT NULL,
     cost REAL NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1,
+    featured INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE IF NOT EXISTS stock (
@@ -282,6 +283,23 @@ const schema = [
     failures INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS shop_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL UNIQUE,
+    email TEXT,
+    pin_hash TEXT NOT NULL,
+    default_address TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS shop_account_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES shop_accounts(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE IF NOT EXISTS shop_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -379,6 +397,31 @@ export async function createSchema() {
     if (!isDuplicateColumn(error)) throw error;
   }
 
+  try {
+    await database.execute("ALTER TABLE online_orders ADD COLUMN delivery_fee_status TEXT NOT NULL DEFAULT 'fixed'");
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
+
+  try {
+    await database.execute('ALTER TABLE shop_accounts ADD COLUMN customer_id INTEGER');
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
+
+  for (const spec of [
+    { table: 'notification_outbox', column: 'attempts', type: isPostgres ? 'INTEGER NOT NULL DEFAULT 0' : 'INTEGER NOT NULL DEFAULT 0' },
+    { table: 'notification_outbox', column: 'last_error', type: 'TEXT' },
+    { table: 'notification_outbox', column: 'channel', type: 'TEXT' },
+    { table: 'notification_outbox', column: 'recipient', type: 'TEXT' }
+  ]) {
+    try {
+      await database.execute(`ALTER TABLE ${spec.table} ADD COLUMN ${spec.column} ${spec.type}`);
+    } catch (error) {
+      if (!isDuplicateColumn(error)) throw error;
+    }
+  }
+
   await database.execute(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_client_ref ON sales(client_ref)'
   );
@@ -401,6 +444,13 @@ export async function createSchema() {
   await database.execute(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL'
   );
+
+  // Featured flag for storefront badge + featured-picks section.
+  try {
+    await database.execute('ALTER TABLE products ADD COLUMN featured INTEGER NOT NULL DEFAULT 0');
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
 
   // Sneakwise sells sneakers and slides. "Other" stays in the POS for odd
   // footwear lines but is never published to the storefront.

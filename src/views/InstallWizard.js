@@ -26,7 +26,7 @@ export default function InstallWizard() {
     <div className="center-screen">
       <div className="install">
         <header className="install-head">
-          <span className="brand">SNEAKWISE</span>
+          <img src="/sneakwise-Logo-nobg.png" alt="Sneakwise" className="brand-logo" width={160} height={48} decoding="async" />
           <h1>Set up Sneakwise</h1>
           <p>Four short steps. Nothing is sent anywhere.</p>
           <ol className="steps">
@@ -72,7 +72,7 @@ export default function InstallWizard() {
                   <Field label={`Branch ${index + 1} name`}>
                     <Input value={branch.name} onChange={(event) => installer.setBranchField(index, 'name', event.target.value)} placeholder="Accra Mall" />
                   </Field>
-                  <Field label="Code" hint="Optional — generated from the name">
+                  <Field label="Code" hint="Optional. Generated from the name">
                     <Input value={branch.code} onChange={(event) => installer.setBranchField(index, 'code', event.target.value)} placeholder="ACCRA-MALL" />
                   </Field>
                   {form.branches.length > 1 && (
@@ -124,9 +124,9 @@ export default function InstallWizard() {
                 Load sample products and customers
               </label>
               <div className="summary">
-                <div><span>Company</span><strong>{form.companyName || '—'}</strong></div>
+                <div><span>Company</span><strong>{form.companyName || '-'}</strong></div>
                 <div><span>Branches</span><strong>{form.branches.filter((b) => b.name).length}</strong></div>
-                <div><span>Admin</span><strong>{form.admin.username || '—'}</strong></div>
+                <div><span>Admin</span><strong>{form.admin.username || '-'}</strong></div>
               </div>
               {error && <p className="alert alert-error" role="alert">{error}</p>}
               <div className="row-between">

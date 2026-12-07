@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet } from '../../viewmodels/api';
 import { useStorefront } from './StorefrontProvider';
 import { money } from '../../viewmodels/storefront/cartMath';
+import { formatDeliveryLabel } from '../format';
 import { buildWhatsappUrl, generalSupportMessage } from '../../viewmodels/storefront/support';
 
 export default function OrderConfirmationView({ reference }) {
@@ -60,25 +61,31 @@ export default function OrderConfirmationView({ reference }) {
   );
 
   const lines = order?.lines || [];
+  const deliveryQuoted = order?.deliveryFeeStatus === 'quoted' || (Number(order?.deliveryFee) === 0 && order?.deliveryFeeStatus === 'quoted');
+  const deliveryFeeText = order?.deliveryFeeStatus === 'quoted'
+    ? 'To be confirmed'
+    : (Number(order?.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free');
 
   return (
     <div className="shop-page">
       <section className="shop-panel shop-order-panel">
         {status === 'checking' && (
           <>
-            <span className="shop-empty-icon" aria-hidden="true">⏳</span>
-            <h1>Confirming your payment…</h1>
+            <span className="shop-empty-icon" aria-hidden="true">...</span>
+            <h1>Confirming your payment</h1>
             <p className="muted">Please keep this page open. This usually takes a few seconds.</p>
           </>
         )}
 
         {status === 'paid' && (
           <>
-            <span className="shop-empty-icon" aria-hidden="true">✅</span>
+            <span className="shop-empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+            </span>
             <span className="shop-eyebrow">Payment received</span>
-            <h1>Thank you, {order.customerName?.split(' ')[0] || 'friend'}!</h1>
+            <h1>Thank you, {order.customerName?.split(' ')[0] || 'friend'}.</h1>
             <p className="muted">
-              Your order is confirmed. We will prepare it for {String(order.deliveryOption || 'delivery').toLowerCase()}.
+              Your order is confirmed. We will prepare it for {formatDeliveryLabel(order.deliveryOption || 'delivery').toLowerCase()}.
             </p>
             {order.receiptNo && (
               <div className="shop-order-receipt">
@@ -88,8 +95,15 @@ export default function OrderConfirmationView({ reference }) {
             )}
             <div className="shop-order-meta">
               <div><span>Order reference</span><strong>{order.reference}</strong></div>
-              <div><span>Payment</span><strong>{order.paymentChannel ? order.paymentChannel.replace(/_/g, ' ') : 'Paystack'}</strong></div>
-              <div><span>Delivery</span><strong>{order.deliveryOption}</strong></div>
+              <div>
+                <span>Payment</span>
+                <strong>
+                  {order.paymentChannel && !String(order.paymentChannel).toLowerCase().startsWith('paystack')
+                    ? String(order.paymentChannel).replace(/_/g, ' ')
+                    : 'Online payment'}
+                </strong>
+              </div>
+              <div><span>Delivery</span><strong>{formatDeliveryLabel(order.deliveryOption)}</strong></div>
               {order.deliveryAddress && (
                 <div><span>Deliver to</span><strong>{order.deliveryAddress}</strong></div>
               )}
@@ -97,12 +111,17 @@ export default function OrderConfirmationView({ reference }) {
             {order.message && (
               <div className="alert alert-warn" role="status">{order.message}</div>
             )}
+            {order.deliveryFeeStatus === 'quoted' && !order.message && (
+              <div className="alert alert-warn" role="status">
+                Delivery fee will be communicated after order confirmation. We will contact you before dispatch to confirm the delivery cost.
+              </div>
+            )}
             <div className="shop-preview-lines">
               {lines.map((line) => (
                 <div className="shop-preview-row" key={`${line.sku}-${line.size || ''}`}>
                   <span>
-                    <strong>{line.qty} × {line.name}</strong>
-                    <small>{line.size ? `Size: ${line.size}` : 'One size'} · {line.sku}</small>
+                    <strong>{line.qty} x {line.name}</strong>
+                    <small>{line.size ? `Size: ${line.size}` : 'One size'} | {line.sku}</small>
                   </span>
                   <strong>{money(line.lineTotal)}</strong>
                 </div>
@@ -114,7 +133,7 @@ export default function OrderConfirmationView({ reference }) {
             </div>
             <div className="shop-summary-row">
               <span>Delivery</span>
-              <strong>{Number(order.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free'}</strong>
+              <strong>{deliveryFeeText}</strong>
             </div>
             <div className="shop-summary-total">
               <span>Paid</span>
@@ -139,7 +158,7 @@ export default function OrderConfirmationView({ reference }) {
 
         {(status === 'pending' || status === 'failed') && (
           <>
-            <span className="shop-empty-icon" aria-hidden="true">⏳</span>
+            <span className="shop-empty-icon" aria-hidden="true">...</span>
             <h1>{status === 'failed' ? 'Payment not completed' : 'Payment is still confirming'}</h1>
             <p className="muted">
               {order?.message || 'We have not received payment confirmation yet. If you were charged, the confirmation may arrive shortly.'}

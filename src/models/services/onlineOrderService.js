@@ -24,7 +24,9 @@ import {
 } from './paystackService';
 import { hashPassword } from '../security';
 import { addShopEvent } from '../repositories/shopEvents';
+import { addOutboxEvent } from '../repositories/activity';
 import { displayProductName } from '../productOptions';
+import { notifyOwner } from './ownerNotificationService';
 
 const ONLINE_STORE_USERNAME = 'online-store';
 const MAX_LINES = 30;
@@ -179,7 +181,10 @@ async function fulfilPaidOrderRecord(order) {
     clientRef: `online:${order.reference}`,
     lines: order.lines,
     discount: 0,
-    deliveryFee: Number(order.delivery_fee) || 0
+    deliveryFee: Number(order.delivery_fee) || 0,
+    customerName: order.customer_name,
+    deliveryOption: order.delivery_option,
+    paymentReference: order.payment_reference || order.reference
   });
 
   await updateOnlineOrder(order.reference, {
@@ -213,6 +218,7 @@ async function summarizeOrder(order) {
     message: order.fulfilment_error || null,
     subtotal: Number(order.subtotal) || 0,
     deliveryFee: Number(order.delivery_fee) || 0,
+    deliveryFeeStatus: order.delivery_fee_status || ((Number(order.delivery_fee) || 0) > 0 ? 'fixed' : 'fixed'),
     total: Number(order.total) || 0,
     currency: order.currency || CURRENCY,
     deliveryOption: order.delivery_option,
@@ -265,6 +271,8 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
     throw new AppError('Choose a delivery option.', 'INVALID_CHECKOUT');
   }
   const deliveryAddress = normalizeDeliveryAddress(input.deliveryAddress, delivery.label);
+  const deliveryFeeQuoted = String(delivery.mode || '').toLowerCase() === 'quote';
+  const deliveryFeeStatus = deliveryFeeQuoted ? 'quoted' : 'fixed';
 
   const branch = await resolveFulfilmentBranch(settings);
   const requested = normalizeItems(input.items);
@@ -299,7 +307,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
   }
 
   const subtotal = Number(lines.reduce((sum, line) => sum + line.lineTotal, 0).toFixed(2));
-  const deliveryFee = Number(delivery.fee) || 0;
+  const deliveryFee = deliveryFeeQuoted ? 0 : (Number(delivery.fee) || 0);
   const total = Number((subtotal + deliveryFee).toFixed(2));
   const amount = Math.round(total * 100);
   if (amount <= 0) {
@@ -307,15 +315,37 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
   }
 
   const reference = await uniqueReference();
+  // Link to existing POS customer when possible (keeps history unified).
+  let customerId = null;
+  try {
+    let customer = await findCustomerByPhone(customerPhone);
+    if (!customer) customer = await findCustomerByEmail(customerEmail);
+    if (customer) {
+      customerId = Number(customer.id);
+    } else {
+      customerId = await insertCustomer({
+        name: customerName,
+        phone: customerPhone,
+        email: customerEmail,
+        consentAt: new Date().toISOString(),
+        notes: 'Created from online checkout.'
+      });
+    }
+  } catch {
+    customerId = null; // do not block checkout on linking
+  }
+
   await insertOnlineOrder({
     reference,
     branchId: branch.id,
+    customerId,
     customerName,
     customerPhone,
     customerEmail,
     deliveryOption: delivery.label,
     deliveryAddress,
     deliveryFee,
+    deliveryFeeStatus,
     note,
     subtotal,
     total,
@@ -326,6 +356,22 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
 
   const base = String(baseUrl || '').replace(/\/+$/, '');
   const callbackUrl = `${base}/shop/order/${encodeURIComponent(reference)}`;
+
+  // Best-effort owner alert: a customer is attempting an online purchase.
+  await addOutboxEvent('online_checkout_started', order.id, {
+    reference,
+    total,
+    customerName,
+    deliveryOption: delivery.label,
+    lines: lines.map((line) => ({ sku: line.sku, size: line.size, qty: line.qty, name: line.name }))
+  }).catch(() => {});
+  await notifyOwner('online_checkout_started', {
+    reference,
+    total,
+    customerName,
+    deliveryOption: delivery.label,
+    lines
+  }, { outboxEventType: 'online_checkout_started', outboxEntityId: order.id });
 
   try {
     const initialized = await initializePaystackTransaction({
@@ -429,6 +475,18 @@ export async function verifyAndFulfilOnlineOrder(reference) {
     if (!(failure instanceof AppError)) throw failure;
     await updateOnlineOrder(cleanReference, { fulfilment_error: failure.message }).catch(() => {});
     updated = { ...updated, fulfilment_error: failure.message };
+    await addOutboxEvent('online_order_paid_action_required', order.id, {
+      reference: cleanReference,
+      total: order.total,
+      reason: failure.message
+    }).catch(() => {});
+    await notifyOwner('online_order_paid_action_required', {
+      reference: cleanReference,
+      total: order.total,
+      paymentReference: cleanReference,
+      customerName: order.customer_name,
+      reason: failure.message
+    }, { outboxEventType: 'online_order_paid_action_required', outboxEntityId: order.id });
   }
 
   return summarizeOrder(updated);
@@ -508,11 +566,35 @@ export async function handlePaystackWebhook(rawBody, signature) {
   } catch {
     throw new AppError('Invalid webhook payload.', 'INVALID_PAYLOAD');
   }
-  if (event?.event !== 'charge.success') return { ok: true };
+
+  const eventName = String(event?.event || '').trim().toLowerCase();
+  if (eventName !== 'charge.success') return { ok: true, ignored: true };
+
   const reference = String(event?.data?.reference || '').trim();
-  if (!reference) return { ok: true };
+  if (!reference) return { ok: true, ignored: true };
+
   const order = await findOnlineOrderByReference(reference);
-  if (!order) return { ok: true };
-  await verifyAndFulfilOnlineOrder(reference);
-  return { ok: true };
+  if (!order) {
+    // Unknown reference: acknowledge to prevent endless retries.
+    console.warn('[paystack-webhook] unknown order reference', { reference });
+    return { ok: true, ignored: true };
+  }
+
+  try {
+    await verifyAndFulfilOnlineOrder(reference);
+  } catch (error) {
+    // Payment mismatch / invalid state should be visible in logs but not crash the process.
+    console.error('[paystack-webhook] fulfilment failed', {
+      reference,
+      code: error?.code,
+      message: error?.message
+    });
+    if (error instanceof AppError && ['ORDER_NOT_FOUND', 'INVALID_SIGNATURE', 'INVALID_PAYLOAD'].includes(error.code)) {
+      throw error;
+    }
+    // Acknowledge so Paystack does not hammer a known bad-order case; admin can retry fulfilment.
+    return { ok: true, handled: false, error: error?.code || 'FULFILMENT_FAILED' };
+  }
+
+  return { ok: true, handled: true };
 }

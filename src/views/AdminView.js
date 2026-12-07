@@ -7,8 +7,9 @@ import { useBarcodeScanner } from '../viewmodels/useBarcodeScanner';
 import { adminTabs, useAdmin } from '../viewmodels/useAdmin';
 import { apiGet } from '../viewmodels/api';
 import { productCategories as defaultCategories, categoryLabel as fallbackCategoryLabel, displayProductName } from '../models/productOptions';
-import { money, dateTime } from './format';
+import { money, dateTime, formatDeliveryLabel } from './format';
 import { Badge, Button, Card, DataTable, Field, Input, Modal, Select, Shell } from './components/ui';
+import BrandLoader from './components/BrandLoader';
 import { ScannerModal } from './components/ScannerModal';
 import { ReceiptModal } from './components/ReceiptModal';
 import { Barcode } from './components/Barcode';
@@ -97,9 +98,11 @@ export default function AdminView() {
         companyName: admin.shopSettings.companyName,
         whatsappNumber: admin.shopSettings.whatsappNumber || '',
         posterImageUrl: admin.shopSettings.posterImageUrl || '',
-        deliveryOptions: (admin.shopSettings.deliveryOptions || [])
-          .map((option) => `${option.label} | ${Number(option.fee) || 0}`)
-          .join('\n'),
+        deliveryOptions: (admin.shopSettings.deliveryOptions || []).map((option) => ({
+          label: formatDeliveryLabel(option.label),
+          fee: Number(option.fee) || 0,
+          mode: option.mode === 'quote' ? 'quote' : 'flat'
+        })),
         onlinePaymentsEnabled: admin.shopSettings.onlinePaymentsEnabled !== false,
         fulfilmentBranchId: admin.shopSettings.fulfilmentBranchId
           ? String(admin.shopSettings.fulfilmentBranchId)
@@ -179,8 +182,40 @@ export default function AdminView() {
   });
 
   if (loading || !user || user.role !== 'admin') {
-    return <div className="center-screen"><p>Loading…</p></div>;
+    return <BrandLoader fullScreen label="Loading your workspace" />;
   }
+
+  const downloadReport = async (type) => {
+    try {
+      const result = await apiGet(`/reports/export?type=${encodeURIComponent(type)}`);
+      const rows = Array.isArray(result?.rows) ? result.rows : [];
+      if (!rows.length) {
+        window.alert('No data available for this report yet.');
+        return;
+      }
+      const headers = Array.from(rows.reduce((set, row) => {
+        Object.keys(row || {}).forEach((k) => set.add(k));
+        return set;
+      }, new Set()));
+      const escape = (value) => {
+        if (value == null) return '';
+        const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
+        return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+      };
+      const csv = [headers.join(','), ...rows.map((row) => headers.map((h) => escape(row[h])).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sneakwise-${type}-report.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      window.alert(err?.message || 'Could not export report.');
+    }
+  };
 
   const create = async (action, payload, reset) => {
     const done = await action(payload);
@@ -404,7 +439,7 @@ export default function AdminView() {
 
       {admin.error && <div className="alert alert-error" role="alert">{admin.error}</div>}
       {admin.message && <div className="alert alert-success" role="status">{admin.message}</div>}
-      {admin.loading && <div className="alert alert-info" role="status">Loading…</div>}
+      {admin.loading && <BrandLoader compact label="Loading workspace data" />}
 
       {admin.tab === 'Overview' && (
         <div className="stack">
@@ -1203,7 +1238,7 @@ export default function AdminView() {
 
       {admin.tab === 'Outbox' && (
         <div className="stack">
-          <Card title="Notification outbox" subtitle="Events waiting for the future WhatsApp/SMS worker.">
+          <Card title="Notification outbox" subtitle="Sale and order events recorded for owner alerts. Delivery status is shown per event.">
             <DataTable
               sortable
               columns={[
@@ -1253,29 +1288,73 @@ export default function AdminView() {
               <strong>{analyticsByName('payment_succeeded')}</strong>
             </div>
           </div>
-          <Card title="Storefront analytics" subtitle="Privacy-safe counts only. No names, phone numbers, addresses or payment details are stored.">
-            <DataTable
-              sortable
-              columns={[
-                { key: 'eventName', label: 'Event' },
-                { key: 'events', label: 'Events' },
-                { key: 'sessions', label: 'Sessions' }
-              ]}
-              rows={admin.analytics?.totals || []}
-              empty="No storefront events yet."
-            />
+
+          <Card title="Performance insights" subtitle="A quick visual view of storefront activity. Counts are privacy-safe.">
+            {(() => {
+              const totals = admin.analytics?.totals || [];
+              const max = Math.max(1, ...totals.map((r) => Number(r.events) || 0));
+              return (
+                <div className="insight-bars">
+                  {totals.length === 0 && <p className="muted">No storefront events yet.</p>}
+                  {totals.map((row) => {
+                    const value = Number(row.events) || 0;
+                    const pct = Math.max(4, Math.round((value / max) * 100));
+                    return (
+                      <div className="insight-bar-row" key={row.eventName}>
+                        <div className="insight-bar-label">
+                          <span>{String(row.eventName).replace(/_/g, ' ')}</span>
+                          <strong>{value}</strong>
+                        </div>
+                        <div className="insight-bar-track" aria-hidden="true">
+                          <div className="insight-bar-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <small className="muted">{Number(row.sessions) || 0} sessions</small>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </Card>
+
           <Card title="Top products" subtitle="Based on product opens, add-to-bag and support clicks.">
-            <DataTable
-              sortable
-              columns={[
-                { key: 'name', label: 'Product' },
-                { key: 'sku', label: 'SKU' },
-                { key: 'events', label: 'Events' }
-              ]}
-              rows={admin.analytics?.topProducts || []}
-              empty="No product events yet."
-            />
+            {(() => {
+              const rows = admin.analytics?.topProducts || [];
+              const max = Math.max(1, ...rows.map((r) => Number(r.events) || 0));
+              return (
+                <div className="insight-bars">
+                  {rows.length === 0 && <p className="muted">No product events yet.</p>}
+                  {rows.map((row) => {
+                    const value = Number(row.events) || 0;
+                    const pct = Math.max(4, Math.round((value / max) * 100));
+                    return (
+                      <div className="insight-bar-row" key={`${row.productId}-${row.sku}`}>
+                        <div className="insight-bar-label">
+                          <span>{row.name} <span className="muted">({row.sku || 'no SKU'})</span></span>
+                          <strong>{value}</strong>
+                        </div>
+                        <div className="insight-bar-track" aria-hidden="true">
+                          <div className="insight-bar-fill alt" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </Card>
+
+          <Card title="Spool reports" subtitle="Download reports for your records, accounting, or review.">
+            <div className="report-actions">
+              <Button type="button" variant="secondary" onClick={() => downloadReport('sales')}>Export sales (CSV)</Button>
+              <Button type="button" variant="secondary" onClick={() => downloadReport('online-orders')}>Export online orders (CSV)</Button>
+              <Button type="button" variant="secondary" onClick={() => downloadReport('stock')}>Export stock (CSV)</Button>
+              <Button type="button" variant="secondary" onClick={() => downloadReport('customers')}>Export customers (CSV)</Button>
+              <Button type="button" variant="ghost" onClick={() => window.print()}>Print this page</Button>
+            </div>
+            <p className="muted small" style={{ marginTop: 10 }}>
+              Reports are exported as CSV files you can open in Excel or Google Sheets. Customer exports include contact details, so handle them carefully.
+            </p>
           </Card>
         </div>
       )}
@@ -1291,10 +1370,13 @@ export default function AdminView() {
                   companyName: shopForm.companyName,
                   whatsappNumber: shopForm.whatsappNumber,
                   posterImageUrl: shopForm.posterImageUrl || null,
-                  deliveryOptions: shopForm.deliveryOptions
-                    .split('\n')
-                    .map((value) => value.trim())
-                    .filter(Boolean),
+                  deliveryOptions: (shopForm.deliveryOptions || [])
+                    .map((option) => ({
+                      label: formatDeliveryLabel(String(option.label || '').trim()),
+                      fee: Number(option.fee) || 0,
+                      mode: option.mode === 'quote' ? 'quote' : 'flat'
+                    }))
+                    .filter((option) => option.label),
                   onlinePaymentsEnabled: shopForm.onlinePaymentsEnabled,
                   fulfilmentBranchId: shopForm.fulfilmentBranchId
                     ? Number(shopForm.fulfilmentBranchId)
@@ -1324,14 +1406,83 @@ export default function AdminView() {
               </Field>
               <Field
                 label="Delivery options"
-                hint="One option per line as Label | Fee. Example: Delivery in Accra | 30. Use 0 for free pickup."
+                hint="Set a flat fee for fixed delivery zones, or choose Quote after confirmation when the fee will be communicated before dispatch. Pickup can stay at GHS 0."
               >
-                <textarea
-                  className="input shop-textarea"
-                  rows={4}
-                  value={shopForm.deliveryOptions}
-                  onChange={(event) => setShopForm((current) => ({ ...current, deliveryOptions: event.target.value }))}
-                />
+                <div className="delivery-options-editor">
+                  {(shopForm.deliveryOptions || []).map((option, index) => (
+                    <div className="delivery-option-row" key={`delivery-option-${index}`}>
+                      <Input
+                        value={option.label}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setShopForm((current) => {
+                            const next = [...(current.deliveryOptions || [])];
+                            next[index] = { ...next[index], label: value };
+                            return { ...current, deliveryOptions: next };
+                          });
+                        }}
+                        placeholder="e.g. Delivery in Accra"
+                        aria-label={`Delivery option ${index + 1} label`}
+                      />
+                      <Select
+                        value={option.mode === 'quote' ? 'quote' : 'flat'}
+                        onChange={(event) => {
+                          const mode = event.target.value === 'quote' ? 'quote' : 'flat';
+                          setShopForm((current) => {
+                            const next = [...(current.deliveryOptions || [])];
+                            next[index] = { ...next[index], mode, fee: mode === 'quote' ? 0 : (Number(next[index].fee) || 0) };
+                            return { ...current, deliveryOptions: next };
+                          });
+                        }}
+                        aria-label={`Delivery option ${index + 1} fee type`}
+                      >
+                        <option value="flat">Flat fee</option>
+                        <option value="quote">Quote after confirmation</option>
+                      </Select>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={option.mode === 'quote' ? 0 : (option.fee ?? 0)}
+                        disabled={option.mode === 'quote'}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setShopForm((current) => {
+                            const next = [...(current.deliveryOptions || [])];
+                            next[index] = { ...next[index], fee: value === '' ? '' : Number(value) };
+                            return { ...current, deliveryOptions: next };
+                          });
+                        }}
+                        placeholder="0.00"
+                        aria-label={`Delivery option ${index + 1} fee`}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setShopForm((current) => ({
+                          ...current,
+                          deliveryOptions: (current.deliveryOptions || []).filter((_, i) => i !== index)
+                        }))}
+                        aria-label={`Remove delivery option ${index + 1}`}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setShopForm((current) => ({
+                        ...current,
+                        deliveryOptions: [...(current.deliveryOptions || []), { label: '', fee: 0, mode: 'flat' }]
+                      }))}
+                    >
+                      Add delivery option
+                    </Button>
+                  </div>
+                  <small className="muted">Quote after confirmation means the customer pays for items now, and Sneakwise confirms the delivery fee before dispatch.</small>
+                </div>
               </Field>
               <Field
                 label="Online fulfilment branch"
@@ -1371,7 +1522,7 @@ export default function AdminView() {
             </form>
           </Card>
 
-          <Card title="Paystack" subtitle="Payments are processed on Paystack; card details never touch Sneakwise.">
+          <Card title="Payments and owner alerts" subtitle="Paystack handles payments. Termii sends owner sale alerts by WhatsApp or SMS.">
             {admin.shopSettings.paymentsConfigured ? (
               <div className="alert alert-success" role="status">
                 Paystack is connected in <strong>{admin.shopSettings.paymentsMode === 'live' ? 'live' : 'test'}</strong> mode.
@@ -1391,6 +1542,23 @@ export default function AdminView() {
             <p className="muted">
               Optional: set <code>APP_URL</code> so the Paystack return page always points at the public domain.
             </p>
+            <div className="divider" />
+            <div className="stack" style={{ gap: 6 }}>
+              <strong>Owner alerts (Termii)</strong>
+              <p className="muted small" style={{ margin: 0 }}>
+                {admin.shopSettings?.notifications?.termiiConfigured
+                  ? `Termii is configured for ${admin.shopSettings.notifications.channel || 'whatsapp'} alerts.`
+                  : 'Termii is not configured. Set TERMII_API_KEY and TERMII_SENDER_ID on the server.'}
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                {admin.shopSettings?.notifications?.ownerNumberConfigured
+                  ? 'Owner number is configured.'
+                  : 'Set OWNER_NOTIFY_NUMBER on the server to receive sale alerts.'}
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                {admin.shopSettings?.notifications?.enabled ? 'Owner notifications are enabled.' : 'Owner notifications are disabled (OWNER_NOTIFICATIONS_ENABLED=0).'}
+              </p>
+            </div>
           </Card>
 
           <Card title="Online order SOP" subtitle="How staff handle paid online orders.">
@@ -1441,7 +1609,8 @@ export default function AdminView() {
                 </strong>
               </div>
               <div><span>Fulfilment branch</span><strong>{orderDetail.branchName || '-'}</strong></div>
-              <div><span>Delivery</span><strong>{orderDetail.deliveryOption}</strong></div>
+              <div><span>Delivery</span><strong>{formatDeliveryLabel(orderDetail.deliveryOption)}</strong></div>
+              <div><span>Delivery fee</span><strong>{orderDetail.deliveryFeeStatus === 'quoted' ? 'To be confirmed' : (Number(orderDetail.deliveryFee) > 0 ? money(orderDetail.deliveryFee) : 'Free')}</strong></div>
               <div><span>Address</span><strong>{orderDetail.deliveryAddress || 'Pickup / not provided'}</strong></div>
               <div><span>Payment</span><strong>{orderDetail.paymentChannel ? String(orderDetail.paymentChannel).replace(/_/g, ' ') : 'Paystack'}</strong></div>
               <div><span>Paystack reference</span><strong>{orderDetail.paymentReference || '-'}</strong></div>

@@ -5,6 +5,8 @@ import { listCategories } from '../repositories/categories';
 import { listPublicProducts } from '../repositories/products';
 import { getSetting, setSetting } from '../repositories/settings';
 import { paystackConfigured, paystackMode } from './paystackService';
+import { ownerNotificationConfig, termiiConfigured } from './termiiService';
+import { getOwnerNotificationStatus } from './ownerNotificationService';
 import { categoryLabel } from '../productOptions';
 import { required } from '../validation';
 
@@ -14,10 +16,10 @@ const DEFAULT_COMPANY = 'Sneakwise';
 // server-authoritative. Fees default to zero; the owner sets real amounts in
 // Admin → Shop settings.
 const DEFAULT_DELIVERY_OPTIONS = [
-  { label: 'Pickup at Sneakwise', fee: 0 },
-  { label: 'Delivery in Accra', fee: 0 },
-  { label: 'Delivery outside Accra', fee: 0 }
-];
+  { label: 'Pickup at Sneakwise', fee: 0, mode: 'flat' },
+  { label: 'Delivery in Accra', fee: 0, mode: 'quote' },
+  { label: 'Delivery outside Accra', fee: 0, mode: 'quote' }
+]
 
 const SIZE_GUIDE = {
   title: 'Sneaker size guide',
@@ -60,18 +62,35 @@ function cleanLabel(value, max = 80) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+function normalizeDeliveryMode(value, fee) {
+  const mode = cleanLabel(String(value || '')).toLowerCase();
+  if (mode === 'quote' || mode === 'to_confirm' || mode === 'confirm') return 'quote';
+  if (mode === 'flat') return 'flat';
+  return Number(fee) > 0 ? 'flat' : 'flat';
+}
+
 function deliveryOptionFrom(value) {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return { label: cleanLabel(value.label), fee: clampFee(value.fee) };
+    const fee = clampFee(value.fee);
+    const mode = normalizeDeliveryMode(value.mode, fee);
+    return { label: cleanLabel(value.label), fee: mode === 'quote' ? 0 : fee, mode };
   }
   const text = String(value ?? '').trim();
   if (!text) return null;
-  const pipe = text.indexOf('|');
-  if (pipe === -1) return { label: cleanLabel(text), fee: 0 };
-  return {
-    label: cleanLabel(text.slice(0, pipe)),
-    fee: clampFee(text.slice(pipe + 1))
-  };
+  const parts = text.split('|').map((part) => part.trim());
+  const label = cleanLabel(parts[0]);
+  if (!label) return null;
+  if (parts.length === 1) return { label, fee: 0, mode: 'flat' };
+  const second = String(parts[1] || '').toLowerCase();
+  const third = String(parts[2] || '').toLowerCase();
+  if (second === 'quote' || second === 'to be confirmed' || second === 'confirm') {
+    return { label, fee: 0, mode: 'quote' };
+  }
+  const fee = clampFee(parts[1]);
+  const mode = (third === 'quote' || third === 'to be confirmed' || third === 'confirm')
+    ? 'quote'
+    : (third === 'flat' ? 'flat' : (Number(fee) > 0 ? 'flat' : (third ? 'flat' : 'flat')));
+  return { label, fee: mode === 'quote' ? 0 : fee, mode };
 }
 
 function parseDeliveryOptions(raw, fallback = DEFAULT_DELIVERY_OPTIONS) {
@@ -162,7 +181,13 @@ export async function getShopSettings() {
     paymentsMode: paystackMode(),
     fulfilmentBranchId: fulfilmentBranch ? Number(fulfilmentBranch.id) : null,
     fulfilmentBranchName: fulfilmentBranch?.name ?? null,
-    sizeGuide: SIZE_GUIDE
+    sizeGuide: SIZE_GUIDE,
+    notifications: {
+      ...getOwnerNotificationStatus(),
+      ownerNumberConfigured: Boolean(ownerNotificationConfig().destination),
+      ownerEmail: process.env.OWNER_NOTIFY_EMAIL || '',
+      enabled: String(process.env.OWNER_NOTIFICATIONS_ENABLED ?? '1') !== '0'
+    }
   };
 }
 
@@ -324,6 +349,7 @@ export async function getShopCatalog() {
         sizeLabel: category?.sizeLabel || 'Size',
         imageUrl: product.image_url || null,
         price: Number(product.price) || 0,
+        featured: Boolean(product.featured),
         units,
         available: units > 0
       }];

@@ -7,6 +7,7 @@ import { findSaleByClientRef, insertSale, insertSaleLines } from '../repositorie
 import { findCustomerById } from '../repositories/customers';
 import { displayProductName } from '../productOptions';
 import { nonNegativeNumber, positiveNumber, requireOneOf, required } from '../validation';
+import { notifyOwner } from './ownerNotificationService';
 
 const paymentMethods = ['cash', 'momo', 'card', 'credit'];
 const referencePaymentMethods = new Set(['momo', 'card']);
@@ -109,7 +110,7 @@ export async function recordSale(user, input) {
   const receiptNo = makeReceiptNumber();
 
   try {
-    return await withTransaction(async (tx) => {
+    const result = await withTransaction(async (tx) => {
       const stock = new Map();
       for (const line of lines) {
         const qty = await getStockQty(branchId, line.productId, tx);
@@ -159,6 +160,19 @@ export async function recordSale(user, input) {
 
       return { saleId, receiptNo, total, transactionRef };
     });
+
+    // Owner notification is best-effort and must never fail a recorded sale.
+    await notifyOwner('sale_created', {
+      receiptNo: result.receiptNo,
+      total: result.total,
+      paymentMethod,
+      transactionRef,
+      cashier: user.name,
+      branchId,
+      lines
+    }, { outboxEventType: 'sale_created', outboxEntityId: result.saleId });
+
+    return result;
   } catch (error) {
     if (!isDuplicateReference(error)) throw error;
     const replayed = await findSaleByClientRef(clientRef);
@@ -186,7 +200,10 @@ export async function recordPrepaidSale({
   clientRef,
   lines,
   discount = 0,
-  deliveryFee = 0
+  deliveryFee = 0,
+  customerName = null,
+  deliveryOption = null,
+  paymentReference = null
 }) {
   if (!branchId) throw new AppError('Choose a fulfilment branch before recording the sale.');
   const reference = clientReference({ clientRef });
@@ -223,7 +240,7 @@ export async function recordPrepaidSale({
   const receiptNo = makeReceiptNumber();
 
   try {
-    return await withTransaction(async (tx) => {
+    const result = await withTransaction(async (tx) => {
       const stock = new Map();
       for (const line of cleanLines) {
         const qty = await getStockQty(branchId, line.productId, tx);
@@ -278,6 +295,18 @@ export async function recordPrepaidSale({
 
       return { saleId, receiptNo, total, subtotal, deliveryFee: safeDelivery, transactionRef };
     });
+
+    // Owner notification is best-effort and must never fail an already-paid order.
+    await notifyOwner('online_order_paid', {
+      receiptNo: result.receiptNo,
+      total: result.total,
+      paymentReference: paymentReference || transactionRef,
+      customerName,
+      deliveryOption,
+      lines: cleanLines
+    }, { outboxEventType: 'online_order_paid', outboxEntityId: result.saleId });
+
+    return result;
   } catch (error) {
     if (!isDuplicateReference(error)) throw error;
     const replayed = await findSaleByClientRef(reference);

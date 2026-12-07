@@ -44,6 +44,7 @@ import {
   verifyAndFulfilOnlineOrder
 } from '../../../models/services/onlineOrderService';
 import { enforceRateLimit } from '../../../models/services/rateLimit';
+import { clearShopAccountSession, currentShopAccount, loginShopAccount, registerShopAccount, updateShopAccountProfile } from '../../../models/services/shopAccountService';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -151,6 +152,33 @@ async function handle(request, context) {
       const detail = await getShopProduct(id);
       return detail ? ok(detail) : fail('Product not found.', 404);
     }
+    // Simple customer account (optional). Guest checkout remains available.
+    if (key === 'shop/account/me' && method === 'GET') {
+      return ok({ account: await currentShopAccount() });
+    }
+    if (key === 'shop/account/register' && method === 'POST') {
+      enforceRateLimit(request, 'shop:account-register', { limit: 10, windowMs: 10 * 60 * 1000 });
+      const body = await request.json().catch(() => ({}));
+      const account = await registerShopAccount(body);
+      return ok({ account });
+    }
+    if (key === 'shop/account/login' && method === 'POST') {
+      enforceRateLimit(request, 'shop:account-login', { limit: 20, windowMs: 10 * 60 * 1000 });
+      const body = await request.json().catch(() => ({}));
+      const account = await loginShopAccount(body);
+      return ok({ account });
+    }
+    if (key === 'shop/account/logout' && method === 'POST') {
+      await clearShopAccountSession();
+      return ok({ ok: true });
+    }
+    if (key === 'shop/account/profile' && method === 'POST') {
+      enforceRateLimit(request, 'shop:account-profile', { limit: 30, windowMs: 10 * 60 * 1000 });
+      const body = await request.json().catch(() => ({}));
+      const account = await updateShopAccountProfile(body);
+      return ok({ account });
+    }
+
     if (key === 'shop/events' && method === 'POST') {
       enforceRateLimit(request, 'shop-events', { limit: 120, windowMs: 60 * 1000 });
       const body = await request.json().catch(() => ({}));
@@ -285,6 +313,28 @@ async function handle(request, context) {
       const sale = await findSaleByReceipt(receiptNo, branchFilter(request, user));
       if (!sale) return fail('Receipt not found.', 404);
       return ok(sale);
+    }
+
+    if (key === 'reports/export' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const type = String(request.nextUrl.searchParams.get('type') || 'sales').toLowerCase();
+      const days = Math.max(1, Math.min(365, Number(request.nextUrl.searchParams.get('days') || 30)));
+      if (type === 'customers') {
+        const rows = await exportCustomers();
+        return ok({ type, rows });
+      }
+      if (type === 'stock') {
+        const rows = await listStock();
+        return ok({ type, rows });
+      }
+      if (type === 'online-orders') {
+        const rows = await listAdminOnlineOrders({ limit: 500 });
+        return ok({ type, rows });
+      }
+      // sales
+      const rows = await listSales({ limit: 1000, days });
+      return ok({ type, days, rows });
     }
 
     if (key === 'reports/daily' && method === 'GET') {

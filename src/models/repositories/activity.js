@@ -74,7 +74,7 @@ export async function addOutboxEvent(eventType, entityId, payload, executor = da
 
 export async function listOutboxEvents(limit = 50) {
   const result = await database.execute({
-    sql: `SELECT id, event_type, entity_id, payload, status, created_at, sent_at
+    sql: `SELECT id, event_type, entity_id, payload, status, created_at, sent_at, attempts, last_error, channel, recipient
           FROM notification_outbox
           ORDER BY id DESC
           LIMIT ?`,
@@ -84,6 +84,35 @@ export async function listOutboxEvents(limit = 50) {
     ...row,
     payload: row.payload ? JSON.parse(row.payload) : null
   }));
+}
+
+export async function markOutboxSent(id, { channel = null, recipient = null } = {}, executor = database) {
+  await executor.execute({
+    sql: `UPDATE notification_outbox
+          SET status = 'sent', sent_at = CURRENT_TIMESTAMP, attempts = COALESCE(attempts, 0) + 1,
+              last_error = NULL, channel = COALESCE(?, channel), recipient = COALESCE(?, recipient)
+          WHERE id = ?`,
+    args: [channel, recipient, id]
+  });
+}
+
+export async function markOutboxFailed(id, error, { channel = null, recipient = null } = {}, executor = database) {
+  await executor.execute({
+    sql: `UPDATE notification_outbox
+          SET status = 'failed', attempts = COALESCE(attempts, 0) + 1, last_error = ?,
+              channel = COALESCE(?, channel), recipient = COALESCE(?, recipient)
+          WHERE id = ?`,
+    args: [String(error || 'Unknown error').slice(0, 500), channel, recipient, id]
+  });
+}
+
+export async function markOutboxSkipped(id, reason, { channel = null, recipient = null } = {}, executor = database) {
+  await executor.execute({
+    sql: `UPDATE notification_outbox
+          SET status = 'skipped', last_error = ?, channel = COALESCE(?, channel), recipient = COALESCE(?, recipient)
+          WHERE id = ?`,
+    args: [String(reason || 'Skipped').slice(0, 500), channel, recipient, id]
+  });
 }
 
 export async function addAudit(userId, action, entity, entityId, meta, executor = database) {
@@ -114,4 +143,18 @@ export async function addCreditPayment(customerId, saleId, amount) {
     sql: 'INSERT INTO credit_payments (customer_id, sale_id, amount) VALUES (?, ?, ?)',
     args: [customerId, saleId, amount]
   });
+}
+
+
+export async function markLatestOutboxEvent(eventType, entityId, { status, error = null, channel = null, recipient = null } = {}, executor = database) {
+  const result = await executor.execute({
+    sql: `SELECT id FROM notification_outbox WHERE event_type = ? AND entity_id = ? ORDER BY id DESC LIMIT 1`,
+    args: [eventType, entityId]
+  });
+  const row = result.rows[0];
+  if (!row?.id) return null;
+  if (status === 'sent') await markOutboxSent(row.id, { channel, recipient }, executor);
+  else if (status === 'failed') await markOutboxFailed(row.id, error, { channel, recipient }, executor);
+  else if (status === 'skipped') await markOutboxSkipped(row.id, error, { channel, recipient }, executor);
+  return row.id;
 }

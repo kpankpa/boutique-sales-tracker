@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import { Field, Input } from '../components/ui';
-import { money, deliveryFeeOf, deliveryNeedsAddress } from '../../viewmodels/storefront/cartMath';
+import { formatDeliveryLabel } from '../format';
+import { money, deliveryFeeOf, deliveryFeeLabel, deliveryIsQuote, deliveryNeedsAddress } from '../../viewmodels/storefront/cartMath';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
-import { apiPost } from '../../viewmodels/api';
+import { apiGet, apiPost } from '../../viewmodels/api';
 
 const blankForm = {
   name: '',
@@ -23,6 +24,7 @@ export default function CheckoutView() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [revalidated, setRevalidated] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const started = useRef(false);
 
   const deliveryOptions = useMemo(
@@ -47,6 +49,41 @@ export default function CheckoutView() {
     return () => { active = false; };
   }, [refreshCatalog]);
 
+  // Prefill from signed-in account, then fall back to saved local details.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await apiGet('/shop/account/me');
+        const account = res?.account;
+        if (active && account) {
+          setForm((current) => ({
+            ...current,
+            name: current.name || account.name || '',
+            phone: current.phone || account.phone || '',
+            email: current.email || account.email || '',
+            address: current.address || account.defaultAddress || ''
+          }));
+          return;
+        }
+      } catch {}
+      try {
+        const raw = localStorage.getItem('sneakwise_shop_profile');
+        const saved = raw ? JSON.parse(raw) : null;
+        if (active && saved && typeof saved === 'object') {
+          setForm((current) => ({
+            ...current,
+            name: current.name || saved.name || '',
+            phone: current.phone || saved.phone || '',
+            email: current.email || saved.email || '',
+            address: current.address || saved.address || ''
+          }));
+        }
+      } catch {}
+    })();
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     if (started.current || cart.length === 0) return;
     started.current = true;
@@ -57,6 +94,7 @@ export default function CheckoutView() {
     || deliveryOptions[0]
     || null;
   const deliveryFee = deliveryFeeOf(selectedDelivery);
+  const deliveryQuote = deliveryIsQuote(selectedDelivery);
   const total = Number((subtotal + deliveryFee).toFixed(2));
   const paymentsReady = Boolean(catalog.paymentsEnabled);
   const needsAddress = Boolean(selectedDelivery && deliveryNeedsAddress(selectedDelivery));
@@ -70,12 +108,14 @@ export default function CheckoutView() {
   const addressError = needsAddress && form.address.trim().length < 8
     ? 'Enter the delivery address (house or office, street, area and city).'
     : '';
+  const termsError = acceptedTerms ? '' : 'Please review and accept the terms before paying.';
   const valid = cart.length > 0
     && !nameError
     && !phoneError
     && !emailError
     && !deliveryError
     && !addressError
+    && !termsError
     && revalidated
     && paymentsReady;
 
@@ -87,6 +127,14 @@ export default function CheckoutView() {
     if (!valid) return;
     setSubmitting(true);
     try {
+      try {
+        localStorage.setItem('sneakwise_shop_profile', JSON.stringify({
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim(),
+          address: form.address.trim()
+        }));
+      } catch {}
       const result = await apiPost('/shop/checkout', {
         customer: { name: form.name, phone: form.phone, email: form.email },
         deliveryOption: selectedDelivery.label,
@@ -95,7 +143,7 @@ export default function CheckoutView() {
         items: cart.map((item) => ({ sku: item.sku, qty: item.qty }))
       });
       if (!result?.authorizationUrl) {
-        throw new Error('Paystack did not return a payment link. Please try again.');
+        throw new Error('We could not start your payment. Please try again.');
       }
       window.location.assign(result.authorizationUrl);
     } catch (failure) {
@@ -126,6 +174,9 @@ export default function CheckoutView() {
           <a href="/shop/cart">Edit bag</a>
         </div>
 
+        <p className="muted small">
+          Have an account? <a href="/shop/account">Sign in</a> to fill your details faster. Guest checkout is also available.
+        </p>
         <div className="shop-form-grid">
           <Field label="Your name" required error={attempted ? nameError : ''}>
             <Input value={form.name} onChange={(event) => setField('name', event.target.value)} placeholder="e.g. Kwame Mensah" maxLength={80} required />
@@ -133,7 +184,7 @@ export default function CheckoutView() {
           <Field label="Phone number" required error={attempted ? phoneError : ''}>
             <Input type="tel" value={form.phone} onChange={(event) => setField('phone', event.target.value)} placeholder="024 123 4567" maxLength={30} required />
           </Field>
-          <Field label="Email for your receipt" required error={attempted ? emailError : ''} hint="Paystack sends the payment receipt here.">
+          <Field label="Email for your receipt" required error={attempted ? emailError : ''} hint="Your receipt will be sent to this email after payment.">
             <Input type="email" value={form.email} onChange={(event) => setField('email', event.target.value)} placeholder="you@example.com" maxLength={160} required />
           </Field>
 
@@ -154,13 +205,16 @@ export default function CheckoutView() {
                   />
                   <span className="shop-choice-dot" aria-hidden="true" />
                   <span>
-                    {option.label}
-                    <small className="shop-choice-fee">{deliveryFeeOf(option) > 0 ? money(deliveryFeeOf(option)) : 'No fee'}</small>
+                    {formatDeliveryLabel(option.label)}
+                    <small className="shop-choice-fee">{deliveryFeeLabel(option)}</small>
                   </span>
                 </label>
               ))}
             </div>
             {attempted && deliveryError && <small className="shop-field-error">{deliveryError}</small>}
+            <p className="muted small" style={{ marginTop: 10 }}>
+              For deliveries where the fee is not fixed, we will confirm the delivery cost with you after order confirmation before dispatch.
+            </p>
           </fieldset>
 
           <Field
@@ -194,9 +248,21 @@ export default function CheckoutView() {
           </Field>
         </div>
 
+        <label className="shop-terms-check">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(event) => setAcceptedTerms(event.target.checked)}
+          />
+          <span>
+            I have read and agree to the <a href="/shop/terms" target="_blank" rel="noreferrer">Terms and Conditions</a>, including the delivery and refund policy.
+          </span>
+        </label>
+        {attempted && termsError && <small className="shop-field-error">{termsError}</small>}
+
         <div className="shop-checkout-actions">
           <button type="button" className="btn btn-primary shop-pay-button" onClick={pay} disabled={submitting || !revalidated || !paymentsReady}>
-            {submitting ? 'Opening Paystack…' : `Pay ${money(total)} with Paystack`}
+            {submitting ? 'Opening secure checkout...' : `Pay ${money(total)} securely`}
           </button>
         </div>
 
@@ -207,15 +273,14 @@ export default function CheckoutView() {
         )}
         {revalidated && !paymentsReady && (
           <div className="alert alert-warn" role="status">
-            Online payment is not available right now. Please contact Sneakwise to complete your order.
+            Online payment is temporarily unavailable. Please contact us for help completing your order.
           </div>
         )}
         {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
 
         <p className="muted shop-pay-note">
-          You will be redirected to Paystack to complete payment by card, mobile money, or bank transfer.
-          Your order is recorded only after Paystack confirms payment. If an item sells out before payment is confirmed,
-          we will contact you to arrange a refund or replacement.
+          Pay by card, mobile money, or bank transfer. Your order is confirmed once payment succeeds.
+          If your chosen size becomes unavailable before then, we will contact you to arrange a refund or suitable alternative.
         </p>
       </section>
 
@@ -225,8 +290,8 @@ export default function CheckoutView() {
           {cart.map((item) => (
             <div className="shop-preview-row" key={item.key}>
               <span>
-                <strong>{item.qty} × {item.name}</strong>
-                <small>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} · {item.sku}</small>
+                <strong>{item.qty} x {item.name}</strong>
+                <small>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} . {item.sku}</small>
               </span>
               <strong>{money(item.price * item.qty)}</strong>
             </div>
@@ -237,17 +302,18 @@ export default function CheckoutView() {
           <strong>{money(subtotal)}</strong>
         </div>
         <div className="shop-summary-row">
-          <span>Delivery{selectedDelivery ? ` · ${selectedDelivery.label}` : ''}</span>
-          <strong>{deliveryFee > 0 ? money(deliveryFee) : 'Free'}</strong>
+          <span>Delivery{selectedDelivery ? `: ${formatDeliveryLabel(selectedDelivery.label)}` : ''}</span>
+          <strong>{deliveryFeeLabel(selectedDelivery)}</strong>
         </div>
         <div className="shop-summary-total">
-          <span>Total</span>
+          <span>Total due now</span>
           <strong>{money(total)}</strong>
         </div>
-        <p className="muted">
-          Stock is checked again when you pay. If a pair sells out in the meantime,
-          we will contact you and refund or swap it.
-        </p>
+        {deliveryQuote && (
+          <p className="muted small">
+            Delivery fee is not included in this payment. We will confirm the delivery fee with you after your order is confirmed.
+          </p>
+        )}
       </aside>
     </div>
   );

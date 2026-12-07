@@ -4,13 +4,19 @@
   "description": "Till, stock and customer tracker for Sneakwise Sneaker Boutique",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F3F6F4",
-  "theme_color": "#0B6B4F",
+  "background_color": "#FFFFFF",
+  "theme_color": "#EA580C",
   "icons": [
     {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

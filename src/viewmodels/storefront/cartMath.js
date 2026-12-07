@@ -1,5 +1,5 @@
 export function money(value) {
-  return `GH₵ ${Number(value || 0).toFixed(2)}`;
+  return `GHS ${Number(value || 0).toFixed(2)}`;
 }
 
 export function cartSubtotal(items) {
@@ -9,8 +9,19 @@ export function cartSubtotal(items) {
   );
 }
 
+export function deliveryIsQuote(option) {
+  return String(option?.mode || '').toLowerCase() === 'quote';
+}
+
 export function deliveryFeeOf(option) {
+  if (deliveryIsQuote(option)) return 0;
   return Math.max(0, Number(option?.fee) || 0);
+}
+
+export function deliveryFeeLabel(option) {
+  if (deliveryIsQuote(option)) return 'To be confirmed';
+  const fee = Math.max(0, Number(option?.fee) || 0);
+  return fee > 0 ? money(fee) : 'Free';
 }
 
 // Pickup/collection choices do not need a street address; courier choices do.

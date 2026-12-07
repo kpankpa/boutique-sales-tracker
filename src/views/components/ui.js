@@ -233,29 +233,43 @@ export function Modal({ title, onClose, children }) {
   );
 }
 
+function ShellIcon({ label }) {
+  const common = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  const key = String(label || '').toLowerCase();
+  if (key.includes('admin')) {
+    return <svg {...common}><path d="M12 3l7 3v5c0 5-3 7.5-7 9-4-1.5-7-4-7-9V6l7-3Z"/><path d="m9 12 2 2 4-5"/></svg>;
+  }
+  if (key.includes('install') || key.includes('setup')) {
+    return <svg {...common}><path d="M14 7l3 3"/><path d="M3 21l6-2 9-9a2.1 2.1 0 0 0-3-3l-9 9-2 5Z"/></svg>;
+  }
+  return <svg {...common}><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>;
+}
+
 export function Shell({ user, onSignOut, links = [], sessionExpiring = false, children }) {
   return (
     <div className="shell">
       <header className="topbar">
-        <div>
-          <span className="brand">SNEAKWISE</span>
+        <div className="brand-wrap">
+          <img src="/sneakwise-Logo-nobg.png" alt="Sneakwise" className="brand-logo" width={132} height={40} decoding="async" fetchPriority="high" />
           <span className="topbar-sub">{user?.name}</span>
         </div>
         <nav className="topnav">
           {links.map((link) => (
-            <a key={link.href} href={link.href}>
-              {link.label}
+            <a key={link.href} href={link.href} className="topnav-link">
+              <ShellIcon label={link.label} />
+              <span>{link.label}</span>
             </a>
           ))}
-          <Button variant="ghost" onClick={onSignOut}>
-            Sign out
+          <Button variant="ghost" onClick={onSignOut} className="topnav-link">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+            <span>Sign out</span>
           </Button>
         </nav>
       </header>
       <main className="main">
         {sessionExpiring && (
           <div className="alert alert-warn" role="status">
-            Your session will expire soon. Save your work — you may need to sign in again.
+            Your session will expire soon. Save your work. You may need to sign in again.
           </div>
         )}
         {children}

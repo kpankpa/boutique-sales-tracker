@@ -13,8 +13,14 @@ export default function ShopLayout({ children }) {
         <StorefrontHeader />
         <main className="shop-main">{children}</main>
         <footer className="shop-footer">
-          <span>SNEAKWISE</span>
-          <span>Authentic sneakers and slides. Secure checkout powered by Paystack.</span>
+          <div className="shop-footer-brand">
+            <span>SNEAKWISE</span>
+            <span>Authentic sneakers and slides. Shop online with confidence.</span>
+          </div>
+          <nav className="shop-footer-links" aria-label="Store information">
+            <a href="/shop/track">Track order</a>
+            <a href="/shop/terms">Terms and conditions</a>
+          </nav>
         </footer>
       </div>
     </StorefrontProvider>
