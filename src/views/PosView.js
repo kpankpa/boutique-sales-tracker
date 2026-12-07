@@ -60,6 +60,7 @@ export default function PosView() {
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', consent: true });
   const [fixQty, setFixQty] = useState({});
   const [productSearch, setProductSearch] = useState('');
+  const [productSearchInput, setProductSearchInput] = useState('');
   const [removedLine, setRemovedLine] = useState(null);
   const [favorites, setFavorites] = useState(() => readStoredList(FAVORITES_KEY));
   const [recent, setRecent] = useState(() => readStoredList(RECENT_KEY));
@@ -94,6 +95,7 @@ export default function PosView() {
     const product = await pos.addByCode(rawCode);
     setCode('');
     setProductSearch('');
+    setProductSearchInput('');
     if (product) {
       rememberRecent(`${product.category || 'other'}||${product.name}`);
       setScanFlash({ message: `Added ${displayProductName(product.name, product.size)}`, tone: 'success' });
@@ -329,9 +331,23 @@ export default function PosView() {
             <Button type="submit">Add</Button>
           </form>
 
-          <div className="product-search">
-            <Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search products..." aria-label="Search products" />
-          </div>
+          <form
+            className="product-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setProductSearch(productSearchInput.trim());
+            }}
+          >
+            <Input
+              type="search"
+              value={productSearchInput}
+              onChange={(event) => setProductSearchInput(event.target.value)}
+              placeholder="Search products..."
+              aria-label="Search products"
+            />
+            <Button type="submit" variant="secondary">Search</Button>
+          </form>
           <div className="product-grid">
             {visibleGroups.map((group) => {
               const hasSizes = group.variants.length > 1 || group.variants.some((variant) => variant.size);

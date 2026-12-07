@@ -23,6 +23,7 @@ const blankProduct = {
   sku: '',
   size: '',
   sizes: [],
+  openingStockBySize: {},
   barcode: '',
   imageUrl: '',
   price: '',
@@ -121,6 +122,8 @@ export default function AdminView() {
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
   const [search, setSearch] = useState('');
+  const [productSearchInput, setProductSearchInput] = useState('');
+  const [productSearch, setProductSearch] = useState('');
   const [orderQuery, setOrderQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderDetail, setOrderDetail] = useState(null);
@@ -141,6 +144,8 @@ export default function AdminView() {
   useEffect(() => {
     insightRequestRef.current += 1;
     setSearch('');
+    setProductSearchInput('');
+    setProductSearch('');
     setOrderQuery('');
     setOrderStatusFilter('all');
     setOrderDetail(null);
@@ -295,7 +300,11 @@ export default function AdminView() {
 
   const q = search.trim().toLowerCase();
   const match = (...values) => !q || values.some((value) => String(value ?? '').toLowerCase().includes(q));
-  const filteredProducts = admin.products.filter((row) => match(row.name, row.sku, row.barcode, row.category, row.size, resolveCategoryLabel(row.category)));
+  const productQuery = productSearch.trim().toLowerCase();
+  const filteredProducts = admin.products.filter((row) => (
+    !productQuery || [row.name, row.sku, row.barcode, row.category, row.size, resolveCategoryLabel(row.category)]
+      .some((value) => String(value ?? '').toLowerCase().includes(productQuery))
+  ));
   const filteredCategories = categories.filter((row) => match(row.name, row.sizeLabel, ...(row.sizes || [])));
   const filteredStock = admin.stock.filter((row) => (
     (!stockBranchId || String(row.branch_id) === stockBranchId) &&
@@ -359,16 +368,28 @@ export default function AdminView() {
       const sizes = current.sizes.includes(size)
         ? current.sizes.filter((value) => value !== size)
         : [...current.sizes, size];
-      return { ...current, sizes };
+      const openingStockBySize = { ...current.openingStockBySize };
+      if (!current.sizes.includes(size) && openingStockBySize[size] === undefined) {
+        openingStockBySize[size] = '0';
+      }
+      return { ...current, sizes, openingStockBySize };
     });
   };
 
   const addCustomSize = () => {
     const size = customSize.trim();
     if (!size) return;
-    setProduct((current) => (
-      current.sizes.includes(size) ? current : { ...current, sizes: [...current.sizes, size] }
-    ));
+    setProduct((current) => {
+      if (current.sizes.includes(size)) return current;
+      return {
+        ...current,
+        sizes: [...current.sizes, size],
+        openingStockBySize: {
+          ...current.openingStockBySize,
+          [size]: current.openingStockBySize[size] ?? '0'
+        }
+      };
+    });
     setCustomSize('');
   };
 
@@ -516,14 +537,16 @@ export default function AdminView() {
             <p className="eyebrow">Management</p>
             <h1>Admin</h1>
           </div>
-          <div className="page-search">
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={`Search ${admin.tab.toLowerCase()}...`}
-              aria-label={`Search ${admin.tab}`}
-            />
-          </div>
+          {admin.tab !== 'Products' && (
+            <div className="page-search">
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={`Search ${admin.tab.toLowerCase()}...`}
+                aria-label={`Search ${admin.tab}`}
+              />
+            </div>
+          )}
         </div>
         <nav className="tabs" aria-label="Admin sections">
           {adminTabs.map((tab) => (
@@ -601,16 +624,17 @@ export default function AdminView() {
                 category: product.category,
                 price: product.price,
                 cost: product.cost,
-                openingStock: product.openingStock,
                 imageUrl: product.imageUrl
               };
               if (product.sizes.length > 0) {
                 payload.baseSku = product.sku;
                 payload.sizes = product.sizes;
+                payload.openingStockBySize = product.openingStockBySize;
               } else {
                 payload.sku = product.sku;
                 payload.size = product.size;
                 payload.barcode = product.barcode;
+                payload.openingStock = product.openingStock;
               }
               const saved = editingProductId
                 ? await admin.updateProduct({
@@ -641,7 +665,13 @@ export default function AdminView() {
                 </div>
               )}
               <Field label="Category">
-                <Select value={product.category} onChange={(event) => setProduct({ ...product, category: event.target.value, sizes: [], size: '' })}>
+                <Select value={product.category} onChange={(event) => setProduct((current) => ({
+                  ...current,
+                  category: event.target.value,
+                  sizes: [],
+                  size: '',
+                  openingStockBySize: {}
+                }))}>
                   {categories.map((item) => (
                     <option key={item.id} value={item.id}>{item.name}</option>
                   ))}
@@ -703,12 +733,8 @@ export default function AdminView() {
               {imageError && <div className="alert alert-error" role="alert">{imageError}</div>}
               <Field label="Price (GH₵)"><Input type="number" min="0" step="0.01" value={product.price} onChange={(event) => setProduct({ ...product, price: event.target.value })} required /></Field>
               <Field label="Cost (GH₵)"><Input type="number" min="0" step="0.01" value={product.cost} onChange={(event) => setProduct({ ...product, cost: event.target.value })} /></Field>
-              {!editingProductId && (
-                <Field label="Opening stock" hint="Added to every branch, per size"><Input type="number" min="0" step="1" value={product.openingStock} onChange={(event) => setProduct({ ...product, openingStock: event.target.value })} /></Field>
-              )}
-
               {selectedCategory.sizes.length > 0 && !editingProductId ? (
-                <Field label={selectedCategory.sizeLabel} hint="Pick all sizes you have. You can add a custom size too.">
+                <Field label={selectedCategory.sizeLabel} hint="Choose the sizes you stock. Set the opening quantity for each size below.">
                   <div className="stack">
                     <div className="size-picker">
                       {selectedCategory.sizes.map((size) => (
@@ -733,6 +759,46 @@ export default function AdminView() {
                 <Field label="Size (optional)" hint="Leave blank for items with no size">
                   <Input value={product.size} onChange={(event) => setProduct({ ...product, size: event.target.value })} placeholder="e.g. Free size" />
                 </Field>
+              )}
+
+              {!editingProductId && (
+                product.sizes.length > 0 ? (
+                  <div className="field">
+                    <span className="field-label">Opening stock by size</span>
+                    <div className="opening-stock-size-grid">
+                      {product.sizes.map((size) => (
+                        <label className="opening-stock-size-row" key={size}>
+                          <span>{size}</span>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={product.openingStockBySize[size] ?? '0'}
+                            onChange={(event) => setProduct((current) => ({
+                              ...current,
+                              openingStockBySize: {
+                                ...current.openingStockBySize,
+                                [size]: event.target.value
+                              }
+                            }))}
+                            aria-label={`Opening stock for ${selectedCategory.sizeLabel} ${size}`}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <span className="field-hint">Enter whole units for each size. Opening stock is added to every active branch.</span>
+                  </div>
+                ) : (
+                  <Field label="Opening stock" hint="For single-size or no-size items. Added to every active branch.">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={product.openingStock}
+                      onChange={(event) => setProduct({ ...product, openingStock: event.target.value })}
+                    />
+                  </Field>
+                )
               )}
 
               <div className="row">
@@ -796,6 +862,23 @@ export default function AdminView() {
             subtitle="Use Edit to change a product right in the table. Codes stay fixed to protect sales history. Label prints a barcode shelf tag from the box."
             actions={<Button variant="secondary" onClick={() => setShowLabelSheet(true)}>Print label sheet</Button>}
           >
+            <form
+              className="admin-product-search"
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setProductSearch(productSearchInput.trim());
+              }}
+            >
+              <Input
+                type="search"
+                value={productSearchInput}
+                onChange={(event) => setProductSearchInput(event.target.value)}
+                placeholder="Search by name, code, or size"
+                aria-label="Search products"
+              />
+              <Button type="submit" variant="secondary">Search</Button>
+            </form>
             <DataTable
               sortable
               onSaveEdit={(row, draft) => admin.updateProduct({
@@ -860,7 +943,7 @@ export default function AdminView() {
                 )) }
               ]}
               rows={filteredProducts}
-              empty={q ? 'No products match your search.' : 'No products yet.'}
+              empty={productSearch ? 'No products match your search.' : 'No products yet.'}
             />
           </Card>
         </div>

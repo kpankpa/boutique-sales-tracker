@@ -959,7 +959,31 @@ a.btn:focus-visible {
 }
 
 .product-search {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   margin-top: 14px;
+}
+
+.product-search .input,
+.admin-product-search .input,
+.shop-catalog-search .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.product-search .btn,
+.admin-product-search .btn,
+.shop-catalog-search .btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.admin-product-search {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .product-grid {
@@ -1079,6 +1103,34 @@ a.btn:focus-visible {
 .size-chip-large small {
   color: var(--ink-soft);
   font-size: 12px;
+}
+
+.opening-stock-size-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.opening-stock-size-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.opening-stock-size-row > span {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.opening-stock-size-row .input {
+  min-width: 0;
+  text-align: center;
 }
 
 .total-line {
@@ -1982,6 +2034,13 @@ a.btn:focus-visible {
   gap: 10px;
 }
 
+.shop-catalog-search {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
 .shop-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2224,6 +2283,58 @@ a.btn:focus-visible {
   font-size: 12px;
   letter-spacing: 0;
   text-transform: none;
+}
+
+.shop-card-size-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shop-size-scroll-hint {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shop-size-scroll-hint:hover {
+  background: var(--brand-soft);
+}
+
+.shop-size-scroll-hint:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.shop-size-scroll-arrow {
+  display: inline-block;
+  animation: shopSizeScrollNudge 1.2s ease-in-out infinite;
+}
+
+.shop-size-scroll-hint.back .shop-size-scroll-arrow {
+  animation-name: shopSizeScrollNudgeBack;
+}
+
+@keyframes shopSizeScrollNudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
+}
+
+@keyframes shopSizeScrollNudgeBack {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-3px); }
 }
 
 .shop-size-pills-card {
@@ -2600,7 +2711,22 @@ a.btn:focus-visible {
 .shop-size-pill:hover { border-color: var(--brand-soft); }
 .shop-size-pill.active { background: var(--brand-tint); border-color: var(--brand); color: var(--brand-dark); }
 .shop-size-pill.out { opacity: 0.55; }
+.shop-size-pill:disabled { cursor: not-allowed; }
 .shop-size-pill small { display: block; font-size: 10px; font-weight: 500; }
+.shop-size-pills.shop-size-pills-card {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.shop-size-pills.shop-size-pills-card::-webkit-scrollbar { display: none; }
+.shop-size-pills-card .shop-size-pill-card {
+  flex: 0 0 48px;
+  min-width: 48px;
+  scroll-snap-align: start;
+}
 .shop-drawer-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .shop-drawer-actions .btn { justify-content: center; }
 .shop-trust { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

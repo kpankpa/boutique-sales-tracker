@@ -85,6 +85,20 @@ function normalizeSizes(input) {
   return sizes;
 }
 
+function normalizeOpeningStockBySize(input, sizes) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AppError('Opening stock by size must be provided as quantities for each size.');
+  }
+
+  return new Map(sizes.map((size) => {
+    const quantity = Number(input[size] ?? 0);
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      throw new AppError(`Opening stock for size ${size} must be a non-negative whole number.`);
+    }
+    return [size, quantity];
+  }));
+}
+
 function isDuplicateBarcode(error) {
   const message = String(error.message);
   return message.includes('products.barcode') || message.includes('idx_products_barcode');
@@ -129,8 +143,17 @@ export async function createProduct(input) {
   const featured = input.featured === true || input.featured === 1;
   const sizes = normalizeSizes(input);
   const imageUrl = normalizeImageUrl(input.imageUrl ?? input.image_url);
-  const branches = openingStock > 0 ? await listBranches() : [];
   const multiSize = Array.isArray(input.sizes);
+  const openingStockBySize = multiSize && sizes.length > 0 && input.openingStockBySize != null
+    ? normalizeOpeningStockBySize(input.openingStockBySize, sizes)
+    : null;
+  const hasOpeningStock = openingStockBySize
+    ? [...openingStockBySize.values()].some((quantity) => quantity > 0)
+    : openingStock > 0;
+  const branches = hasOpeningStock ? await listBranches() : [];
+  if (hasOpeningStock && !branches.some((branch) => Number(branch.active) === 1)) {
+    throw new AppError('Activate at least one branch before entering opening stock.');
+  }
 
   if (multiSize) {
     const baseSku = normalizeCode(input.baseSku || input.sku || name);
@@ -141,7 +164,21 @@ export async function createProduct(input) {
       const sku = variants.length === 1 && !size
         ? baseSku
         : normalizeCode(`${baseSku}-${token}`);
-      ids.push(await createVariant({ sku, name, category, size, imageUrl, price, cost, featured, openingStock, branches }));
+      const variantOpeningStock = openingStockBySize && size
+        ? openingStockBySize.get(size) ?? 0
+        : openingStock;
+      ids.push(await createVariant({
+        sku,
+        name,
+        category,
+        size,
+        imageUrl,
+        price,
+        cost,
+        featured,
+        openingStock: variantOpeningStock,
+        branches
+      }));
     }
     return { ids, count: ids.length };
   }

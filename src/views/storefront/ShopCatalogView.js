@@ -9,6 +9,7 @@ import { money } from '../../viewmodels/storefront/cartMath';
 
 export default function ShopCatalogView() {
   const { catalog, loading, error } = useStorefront();
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [size, setSize] = useState('all');
@@ -119,14 +120,24 @@ export default function ShopCatalogView() {
 
       <section className="shop-filters" id="pairs" aria-label="Product filters">
         <div className="shop-filter-row">
-          <input
-            className="input"
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by model or code"
-            aria-label="Search products"
-          />
+          <form
+            className="shop-catalog-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSearch(searchInput.trim());
+            }}
+          >
+            <input
+              className="input"
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search by model or code"
+              aria-label="Search products"
+            />
+            <button type="submit" className="btn btn-secondary">Search</button>
+          </form>
           <select
             className="input"
             value={size}
@@ -181,7 +192,7 @@ export default function ShopCatalogView() {
         <div className="shop-empty">
           <strong>No products found</strong>
           <p>Try a different size, category, or search term.</p>
-          <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setCategory('all'); setSize('all'); }}>
+          <button type="button" className="btn btn-secondary" onClick={() => { setSearchInput(''); setSearch(''); setCategory('all'); setSize('all'); }}>
             Clear filters
           </button>
         </div>

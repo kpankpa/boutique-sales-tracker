@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductDetailDrawer from './ProductDetailDrawer';
 import { money } from '../../viewmodels/storefront/cartMath';
@@ -13,6 +13,8 @@ export default function ProductCard({ group }) {
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const sizePickerRef = useRef(null);
+  const [sizeScroll, setSizeScroll] = useState({ hasOverflow: false, canScrollForward: false });
 
   const selected = variants.find((variant) => variant.id === selectedId) || defaultVariant;
 
@@ -20,6 +22,37 @@ export default function ProductCard({ group }) {
   useEffect(() => {
     setSelectedId((group.availableVariants[0] || group.variants[0])?.id);
   }, [group.key]);
+
+  useEffect(() => {
+    const element = sizePickerRef.current;
+    if (!element) return undefined;
+
+    const updateScrollState = () => {
+      const hasOverflow = element.scrollWidth > element.clientWidth + 1;
+      const canScrollForward = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setSizeScroll((current) => (
+        current.hasOverflow === hasOverflow && current.canScrollForward === canScrollForward
+          ? current
+          : { hasOverflow, canScrollForward }
+      ));
+    };
+
+    element.scrollLeft = 0;
+    updateScrollState();
+    element.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('resize', updateScrollState);
+
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(updateScrollState);
+    resizeObserver?.observe(element);
+
+    return () => {
+      element.removeEventListener('scroll', updateScrollState);
+      window.removeEventListener('resize', updateScrollState);
+      resizeObserver?.disconnect();
+    };
+  }, [group.key, variants.length]);
 
   const imageUrl = selected?.imageUrl || group.imageUrl;
   useEffect(() => { setImageFailed(false); }, [imageUrl]);
@@ -48,6 +81,16 @@ export default function ProductCard({ group }) {
     : selected.units <= 3
       ? `Only ${selected.units} left`
       : 'Available';
+
+  const scrollSizes = () => {
+    const element = sizePickerRef.current;
+    if (!element) return;
+    const direction = sizeScroll.canScrollForward ? 1 : -1;
+    element.scrollBy({
+      left: direction * Math.max(element.clientWidth * 0.75, 120),
+      behavior: 'smooth'
+    });
+  };
 
   const priceRange = group.minPrice !== group.maxPrice
     ? `${money(group.minPrice)} - ${money(group.maxPrice)}`
@@ -90,11 +133,26 @@ export default function ProductCard({ group }) {
           {priceRange && <span className="shop-price-range">{priceRange}</span>}
 
           <div className="shop-card-sizes">
-            <span className="shop-card-size-label">
-              {group.sizeLabel || 'Size'}
-              {selected.size && <strong>{selected.size}</strong>}
-            </span>
-            <div className="shop-size-pills shop-size-pills-card" role="radiogroup" aria-label={`Select ${group.sizeLabel || 'size'} for ${group.name}`}>
+            <div className="shop-card-size-heading">
+              <span className="shop-card-size-label">
+                {group.sizeLabel || 'Size'}
+                {selected.size && <strong>{selected.size}</strong>}
+              </span>
+              {sizeScroll.hasOverflow && (
+                <button
+                  type="button"
+                  className={`shop-size-scroll-hint${sizeScroll.canScrollForward ? '' : ' back'}`}
+                  onClick={scrollSizes}
+                  aria-label={sizeScroll.canScrollForward ? 'Scroll to more sizes' : 'Scroll to earlier sizes'}
+                >
+                  <span>{sizeScroll.canScrollForward ? 'More sizes' : 'Earlier sizes'}</span>
+                  <span className="shop-size-scroll-arrow" aria-hidden="true">
+                    {sizeScroll.canScrollForward ? '→' : '←'}
+                  </span>
+                </button>
+              )}
+            </div>
+            <div ref={sizePickerRef} className="shop-size-pills shop-size-pills-card" role="radiogroup" aria-label={`Select ${group.sizeLabel || 'size'} for ${group.name}`}>
               {variants.map((variant) => (
                 <button
                   key={variant.id}
@@ -102,7 +160,9 @@ export default function ProductCard({ group }) {
                   role="radio"
                   aria-checked={variant.id === selected.id}
                   aria-label={`${variant.size || 'One size'}${variant.available ? '' : ', sold out'}`}
+                  title={variant.available ? undefined : 'Sold out'}
                   className={`shop-size-pill shop-size-pill-card${variant.id === selected.id ? ' active' : ''}${variant.available ? '' : ' out'}`}
+                  disabled={!variant.available}
                   onClick={() => setSelectedId(variant.id)}
                 >
                   {variant.size || 'One'}

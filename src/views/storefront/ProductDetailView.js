@@ -148,6 +148,7 @@ export default function ProductDetailView({ productId }) {
                     role="radio"
                     aria-checked={variant.id === selected.id}
                     className={`shop-size-pill${variant.id === selected.id ? ' active' : ''}${!variant.available ? ' out' : ''}`}
+                    disabled={!variant.available}
                     onClick={() => setSelectedId(variant.id)}
                   >
                     <span>{variant.size || 'One size'}</span>
