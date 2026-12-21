@@ -63,7 +63,7 @@ export default function OrderConfirmationView({ reference }) {
   const lines = order?.lines || [];
   const deliveryQuoted = order?.deliveryFeeStatus === 'quoted' || (Number(order?.deliveryFee) === 0 && order?.deliveryFeeStatus === 'quoted');
   const deliveryFeeText = order?.deliveryFeeStatus === 'quoted'
-    ? 'To be confirmed'
+    ? 'Fee shared before delivery'
     : (Number(order?.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free');
 
   return (
@@ -109,11 +109,11 @@ export default function OrderConfirmationView({ reference }) {
               )}
             </div>
             {order.message && (
-              <div className="alert alert-warn" role="status">{order.message}</div>
+              <div className="alert alert-warn" role="status">Your payment went through. We are preparing your order and will contact you if anything needs attention.</div>
             )}
             {order.deliveryFeeStatus === 'quoted' && !order.message && (
               <div className="alert alert-warn" role="status">
-                Delivery fee will be communicated after order confirmation. We will contact you before dispatch to confirm the delivery cost.
+                The delivery fee was not included in your payment. We will tell you the cost before delivery.
               </div>
             )}
             <div className="shop-preview-lines">
@@ -161,7 +161,9 @@ export default function OrderConfirmationView({ reference }) {
             <span className="shop-empty-icon" aria-hidden="true">...</span>
             <h1>{status === 'failed' ? 'Payment not completed' : 'Payment is still confirming'}</h1>
             <p className="muted">
-              {order?.message || 'We have not received payment confirmation yet. If you were charged, the confirmation may arrive shortly.'}
+              {status === 'failed'
+                ? 'Your payment did not go through. If money was taken from your account, please wait a few minutes and check again before trying another payment.'
+                : 'We are still checking your payment. If you were charged, the update may take a few minutes to arrive.'}
             </p>
             <div className="shop-order-meta">
               <div><span>Order reference</span><strong>{reference || '-'}</strong></div>

@@ -57,9 +57,13 @@ export function Badge({ tone = 'neutral', children }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
 
-export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sortable = false, onSaveEdit }) {
+export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sortable = false, onSaveEdit, searchable = true }) {
   const [sortKey, setSortKey] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState({});
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -94,11 +98,48 @@ export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sorta
 
   const setDraftValue = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
 
+  const filterOptions = useMemo(() => {
+    const valuesByKey = new Map();
+    for (const row of rows) {
+      for (const [key, value] of Object.entries(row || {})) {
+        if (value == null || !['string', 'boolean'].includes(typeof value)) continue;
+        if (/^(id|.*(?:_id|time|date|reference|receipt|sku|code|phone|email|username|address|token|payload|details).*)$/i.test(key)) continue;
+        if (typeof value === 'string' && !value.trim()) continue;
+        if (!valuesByKey.has(key)) valuesByKey.set(key, new Map());
+        const valueKey = String(value);
+        valuesByKey.get(key).set(valueKey, value);
+      }
+    }
+    return [...valuesByKey.entries()]
+      .filter(([, values]) => values.size > 1 && values.size <= 12)
+      .map(([key, values]) => ({
+        key,
+        label: columns.find((column) => column.filterKey === key || column.key === key)?.label
+          || key.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()),
+        values: [...values.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+      }));
+  }, [rows, columns]);
+
+  const filteredRows = useMemo(() => {
+    const needle = searchable ? query.trim().toLocaleLowerCase() : '';
+    return rows.filter((row) => {
+      if (needle) {
+        const searchable = Object.values(row || {})
+          .filter((value) => value == null || ['string', 'number', 'boolean'].includes(typeof value))
+          .map((value) => String(value ?? ''))
+          .join(' ')
+          .toLocaleLowerCase();
+        if (!searchable.includes(needle)) return false;
+      }
+      return filterOptions.every(({ key }) => !filters[key] || String(row[key]) === filters[key]);
+    });
+  }, [rows, query, filters, filterOptions, searchable]);
+
   const sortedRows = useMemo(() => {
-    if (!sortable || !sortKey) return rows;
+    if (!sortable || !sortKey) return filteredRows;
     const column = columns.find((entry) => entry.key === sortKey);
     const valueOf = (row) => column?.sortValue ? column.sortValue(row) : row[sortKey];
-    return [...rows].sort((a, b) => {
+    return [...filteredRows].sort((a, b) => {
       const left = valueOf(a);
       const right = valueOf(b);
       if (left == null && right == null) return 0;
@@ -109,9 +150,12 @@ export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sorta
         : String(left).localeCompare(String(right), undefined, { numeric: true });
       return sortDir === 'asc' ? result : -result;
     });
-  }, [rows, columns, sortKey, sortDir, sortable]);
+  }, [filteredRows, columns, sortKey, sortDir, sortable]);
 
-  if (!rows.length) return <EmptyState message={empty} />;
+  const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const pageRows = sortedRows.slice((page - 1) * pageSize, page * pageSize);
+  const firstRow = sortedRows.length ? (page - 1) * pageSize + 1 : 0;
+  const lastRow = Math.min(page * pageSize, sortedRows.length);
 
   const firstEditableKey = columns.find((column) => column.editable)?.key;
 
@@ -125,8 +169,37 @@ export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sorta
     }
   };
 
+  useEffect(() => {
+    setPage((current) => Math.min(current, pageCount));
+  }, [pageCount]);
+
+  const changeQuery = (value) => { setQuery(value); setPage(1); };
+  const changeFilter = (key, value) => {
+    setFilters((current) => ({ ...current, [key]: value }));
+    setPage(1);
+  };
+
   return (
-    <div className="table-wrap">
+    <div className="admin-table">
+      <div className="admin-table-tools">
+        {searchable && <label className="admin-table-search">
+          <span className="sr-only">Search records in this table</span>
+          <Input type="search" value={query} onChange={(event) => changeQuery(event.target.value)} placeholder="Search records..." />
+        </label>}
+        <div className="admin-table-filters">
+          {filterOptions.map(({ key, label, values }) => (
+            <label key={key}>
+              <span className="sr-only">Filter by {label}</span>
+              <Select value={filters[key] || ''} onChange={(event) => changeFilter(key, event.target.value)} aria-label={`Filter by ${label}`}>
+                <option value="">All {label.toLowerCase()}</option>
+                {values.map(([valueKey, value]) => <option key={valueKey} value={valueKey}>{String(value)}</option>)}
+              </Select>
+            </label>
+          ))}
+        </div>
+      </div>
+      {!rows.length ? <EmptyState message={empty} /> : !sortedRows.length ? <EmptyState message="No records match your search and filters." /> : <>
+      <div className="table-wrap">
       <table className="table">
         <thead>
           <tr>
@@ -145,7 +218,7 @@ export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sorta
           </tr>
         </thead>
         <tbody>
-          {sortedRows.map((row, index) => {
+          {pageRows.map((row, index) => {
             const isEditing = Boolean(onSaveEdit) && editingId != null && editingId === row.id;
             const helpers = {
               editing: isEditing,
@@ -196,6 +269,16 @@ export function DataTable({ columns, rows, empty = 'Nothing to show yet.', sorta
           })}
         </tbody>
       </table>
+    </div>
+      <div className="admin-table-pagination">
+        <span>Showing {firstRow}–{lastRow} of {sortedRows.length}</span>
+        <div className="row">
+          <Button type="button" variant="secondary" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>Previous</Button>
+          <span className="admin-table-page-count">Page {page} of {pageCount}</span>
+          <Button type="button" variant="secondary" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount}>Next</Button>
+        </div>
+      </div>
+      </>}
     </div>
   );
 }

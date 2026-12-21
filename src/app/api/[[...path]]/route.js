@@ -209,7 +209,10 @@ async function handle(request, context) {
     // parsing and verify the HMAC-SHA512 signature server-side.
     if (key === 'shop/paystack/webhook' && method === 'POST') {
       const raw = await request.text();
-      return ok(await handlePaystackWebhook(raw, request.headers.get('x-paystack-signature')));
+      return ok(await handlePaystackWebhook(raw, {
+        paystackSignature: request.headers.get('paystack-signature'),
+        legacySignature: request.headers.get('x-paystack-signature')
+      }));
     }
 
     const user = await signedInUser();
@@ -269,13 +272,13 @@ async function handle(request, context) {
       const denied = requireAdmin(user);
       if (denied) return denied;
       const body = await request.json().catch(() => ({}));
-      return ok(await createProduct(body));
+      return ok(await createProduct(body, user.id));
     }
     if (key === 'products/update' && method === 'POST') {
       const denied = requireAdmin(user);
       if (denied) return denied;
       const body = await request.json().catch(() => ({}));
-      return ok(await editProduct(body));
+      return ok(await editProduct(body, user.id));
     }
 
     if (key === 'customers' && method === 'GET') {
@@ -451,12 +454,13 @@ async function handle(request, context) {
   } catch (failure) {
     if (failure instanceof AppError) {
       const limited = failure.code === 'LOGIN_LOCKED' || failure.code === 'RATE_LIMITED';
+      const invalidWebhookSignature = key === 'shop/paystack/webhook' && failure.code === 'INVALID_SIGNATURE';
       const retryAfter = failure.code === 'RATE_LIMITED'
         ? Math.max(1, Number(failure.details?.retryAfter) || 60)
         : 900;
       return fail(
         failure.message,
-        limited ? 429 : 400,
+        invalidWebhookSignature ? 401 : limited ? 429 : 400,
         { code: failure.code, details: failure.details },
         limited ? { 'Retry-After': String(retryAfter) } : {}
       );

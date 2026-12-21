@@ -7,6 +7,7 @@ import { formatDeliveryLabel } from '../format';
 import { money, deliveryFeeOf, deliveryFeeLabel, deliveryIsQuote, deliveryNeedsAddress } from '../../viewmodels/storefront/cartMath';
 import { trackShopEvent } from '../../viewmodels/storefront/analytics';
 import { apiGet, apiPost } from '../../viewmodels/api';
+import BrandLoader from '../components/BrandLoader';
 
 const blankForm = {
   name: '',
@@ -18,12 +19,12 @@ const blankForm = {
 };
 
 export default function CheckoutView() {
-  const { catalog, cart, subtotal, refreshCatalog } = useStorefront();
+  const { catalog, cart, subtotal, refreshCatalog, storageReady } = useStorefront();
   const [form, setForm] = useState(blankForm);
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [revalidated, setRevalidated] = useState(false);
+  const [catalogCheckState, setCatalogCheckState] = useState('checking');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const started = useRef(false);
 
@@ -42,12 +43,13 @@ export default function CheckoutView() {
   // Prices and stock in the bag are client-side, so check the live catalogue
   // once before sending shoppers to Paystack.
   useEffect(() => {
+    if (!storageReady) return undefined;
     let active = true;
     refreshCatalog().then((data) => {
-      if (active) setRevalidated(Boolean(data));
+      if (active) setCatalogCheckState(data ? 'ready' : 'failed');
     });
     return () => { active = false; };
-  }, [refreshCatalog]);
+  }, [refreshCatalog, storageReady]);
 
   // Prefill from signed-in account, then fall back to saved local details.
   useEffect(() => {
@@ -116,7 +118,7 @@ export default function CheckoutView() {
     && !deliveryError
     && !addressError
     && !termsError
-    && revalidated
+    && catalogCheckState === 'ready'
     && paymentsReady;
 
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
@@ -152,6 +154,8 @@ export default function CheckoutView() {
     }
   };
 
+  if (!storageReady) return <BrandLoader label="Preparing checkout" />;
+
   if (cart.length === 0) {
     return (
       <section className="shop-panel shop-empty">
@@ -164,8 +168,8 @@ export default function CheckoutView() {
   }
 
   return (
-    <div className="shop-page shop-two-col">
-      <section className="shop-panel">
+    <div className="shop-page shop-two-col shop-checkout-layout">
+      <section className="shop-panel shop-checkout-form">
         <div className="shop-panel-head">
           <div>
             <span className="shop-eyebrow">Secure checkout</span>
@@ -203,7 +207,6 @@ export default function CheckoutView() {
                     checked={selectedDelivery?.label === option.label}
                     onChange={() => setField('delivery', option.label)}
                   />
-                  <span className="shop-choice-dot" aria-hidden="true" />
                   <span>
                     {formatDeliveryLabel(option.label)}
                     <small className="shop-choice-fee">{deliveryFeeLabel(option)}</small>
@@ -213,7 +216,7 @@ export default function CheckoutView() {
             </div>
             {attempted && deliveryError && <small className="shop-field-error">{deliveryError}</small>}
             <p className="muted small" style={{ marginTop: 10 }}>
-              For deliveries where the fee is not fixed, we will confirm the delivery cost with you after order confirmation before dispatch.
+              The delivery fee is shown above when it is fixed. If it is not listed, we will tell you the cost before delivery.
             </p>
           </fieldset>
 
@@ -261,19 +264,24 @@ export default function CheckoutView() {
         {attempted && termsError && <small className="shop-field-error">{termsError}</small>}
 
         <div className="shop-checkout-actions">
-          <button type="button" className="btn btn-primary shop-pay-button" onClick={pay} disabled={submitting || !revalidated || !paymentsReady}>
+          <button type="button" className="btn btn-primary shop-pay-button" onClick={pay} disabled={submitting || catalogCheckState !== 'ready' || !paymentsReady}>
             {submitting ? 'Opening secure checkout...' : `Pay ${money(total)} securely`}
           </button>
         </div>
 
-        {!revalidated && (
-          <div className="alert alert-error" role="status">
+        {catalogCheckState === 'checking' && (
+          <div className="alert alert-info" role="status" aria-live="polite">
+            Checking the latest prices and stock…
+          </div>
+        )}
+        {catalogCheckState === 'failed' && (
+          <div className="alert alert-error" role="alert">
             Live prices and stock could not be checked. Reload this page before paying.
           </div>
         )}
-        {revalidated && !paymentsReady && (
+        {catalogCheckState === 'ready' && !paymentsReady && (
           <div className="alert alert-warn" role="status">
-            Online payment is temporarily unavailable. Please contact us for help completing your order.
+            Online checkout is unavailable right now. Your bag is saved; please try again shortly.
           </div>
         )}
         {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
@@ -284,14 +292,14 @@ export default function CheckoutView() {
         </p>
       </section>
 
-      <aside className="shop-panel shop-summary">
+      <aside className="shop-panel shop-summary shop-checkout-summary">
         <h2>Order summary</h2>
         <div className="shop-preview-lines">
           {cart.map((item) => (
             <div className="shop-preview-row" key={item.key}>
               <span>
                 <strong>{item.qty} x {item.name}</strong>
-                <small>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} . {item.sku}</small>
+                    <small>{item.colorway ? `${item.colorway} · ` : ''}{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'}</small>
               </span>
               <strong>{money(item.price * item.qty)}</strong>
             </div>
@@ -311,7 +319,7 @@ export default function CheckoutView() {
         </div>
         {deliveryQuote && (
           <p className="muted small">
-            Delivery fee is not included in this payment. We will confirm the delivery fee with you after your order is confirmed.
+            The delivery fee is not included in today's payment. We will tell you the cost before delivery.
           </p>
         )}
       </aside>

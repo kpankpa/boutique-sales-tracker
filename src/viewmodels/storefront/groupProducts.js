@@ -13,7 +13,9 @@ export function normalizeProductName(name) {
 export function productGroupKey(product) {
   const name = normalizeProductName(product?.name);
   const category = String(product?.category ?? '');
-  return `${category}::${name}`;
+  const brand = normalizeProductName(product?.brand);
+  const colorway = normalizeProductName(product?.colorway);
+  return `${category}::${brand}::${name}::${colorway}`;
 }
 
 export function sortVariants(left, right) {
@@ -59,10 +61,13 @@ function buildGroup(key, rawVariants) {
   return {
     key,
     name: variants[0].name,
+    brand: variants[0].brand || '',
+    colorway: variants[0].colorway || '',
     category: variants[0].category,
     categoryLabel: variants[0].categoryLabel,
     sizeLabel: variants[0].sizeLabel || 'Size',
     featured: variants.some((variant) => Boolean(variant.featured)),
+    newestAt: variants.reduce((latest, variant) => String(variant.createdAt || '') > latest ? String(variant.createdAt || '') : latest, ''),
     variants,
     availableVariants: available,
     anyAvailable: available.length > 0,
@@ -85,4 +90,35 @@ export function groupProducts(products = []) {
     groups.get(key).push(product);
   }
   return [...groups.entries()].map(([key, variants]) => buildGroup(key, variants));
+}
+
+// Merge colour-specific size groups into one model card while keeping each
+// colourway's own size and stock rows available for visual selection.
+export function groupProductModels(colorwayGroups = []) {
+  const models = new Map();
+  for (const group of colorwayGroups) {
+    const key = `${String(group.category || '')}::${normalizeProductName(group.brand)}::${normalizeProductName(group.name)}`;
+    if (!models.has(key)) models.set(key, []);
+    models.get(key).push(group);
+  }
+
+  return [...models.entries()].map(([key, groups]) => {
+    const colorways = [...groups].sort((left, right) => (
+      Number(right.anyAvailable) - Number(left.anyAvailable)
+      || String(left.colorway || '').localeCompare(String(right.colorway || ''))
+    ));
+    const first = colorways[0];
+    const prices = colorways.flatMap((group) => group.variants.map((variant) => Number(variant.price) || 0));
+    return {
+      ...first,
+      key,
+      colorways,
+      featured: colorways.some((group) => group.featured),
+      anyAvailable: colorways.some((group) => group.anyAvailable),
+      availableUnits: colorways.reduce((sum, group) => sum + group.availableUnits, 0),
+      newestAt: colorways.reduce((latest, group) => String(group.newestAt || '') > latest ? String(group.newestAt || '') : latest, ''),
+      minPrice: prices.length ? Math.min(...prices) : 0,
+      maxPrice: prices.length ? Math.max(...prices) : 0
+    };
+  });
 }

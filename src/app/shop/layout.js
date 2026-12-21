@@ -1,14 +1,19 @@
 import { StorefrontProvider } from '../../views/storefront/StorefrontProvider';
 import StorefrontHeader from '../../views/storefront/StorefrontHeader';
+import { ensureSchema } from '../../models/database';
+import { getShopCatalog } from '../../models/services/storeService';
 
 export const metadata = {
   title: 'Sneakwise | Sneaker Boutique',
   description: 'Shop authentic sneakers and slides from Sneakwise. Choose your size and pay securely online.'
 };
 
-export default function ShopLayout({ children }) {
+export default async function ShopLayout({ children }) {
+  await ensureSchema();
+  const catalog = await getShopCatalog();
+
   return (
-    <StorefrontProvider>
+    <StorefrontProvider initialCatalog={catalog}>
       <div className="shop-shell">
         <StorefrontHeader />
         <main className="shop-main">{children}</main>

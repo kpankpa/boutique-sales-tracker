@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import { groupProducts } from '../../viewmodels/storefront/groupProducts';
 
@@ -51,10 +51,22 @@ function NavIcon({ name }) {
 export default function StorefrontHeader() {
   const { catalog, wishlist, cartCount } = useStorefront();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuToggleRef = useRef(null);
   const savedStyles = useMemo(
     () => groupProducts(catalog.products.filter((product) => wishlist.includes(product.id))).length,
     [catalog.products, wishlist]
   );
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuToggleRef.current?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
 
   return (
     <header className="shop-topbar">
@@ -70,6 +82,7 @@ export default function StorefrontHeader() {
         />
       </a>
       <button
+        ref={menuToggleRef}
         className="shop-menu-toggle"
         type="button"
         aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -90,13 +103,14 @@ export default function StorefrontHeader() {
         onClick={() => setMenuOpen(false)}
       >
         <a href="/shop"><NavIcon name="shop" /><span>Shop</span></a>
-        <a href="/shop/wishlist">
-          <NavIcon name="wishlist" />
-          <span>Wishlist</span>
-          {savedStyles > 0 ? <span className="shop-count">{savedStyles}</span> : null}
-        </a>
         <a href="/shop/track"><NavIcon name="track" /><span>Track order</span></a>
-        <a href="/shop/account"><NavIcon name="account" /><span>Account</span></a>
+        <details className="shop-nav-more">
+          <summary>More</summary>
+          <div className="shop-nav-more-menu">
+            <a href="/shop/wishlist"><NavIcon name="wishlist" /><span>Wishlist</span>{savedStyles > 0 ? <span className="shop-count">{savedStyles}</span> : null}</a>
+            <a href="/shop/account"><NavIcon name="account" /><span>Account</span></a>
+          </div>
+        </details>
         <a href="/shop/cart" className="shop-nav-cart" aria-label={`Shopping bag, ${cartCount} item${cartCount === 1 ? '' : 's'}`}>
           <NavIcon name="bag" />
           <span>Bag</span>

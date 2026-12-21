@@ -56,6 +56,7 @@ export function sizeToken(size) {
     .slice(0, 12);
 }
 
-export function displayProductName(name, size) {
-  return size ? `${name} (${size})` : name;
+export function displayProductName(name, size, colorway = null, brand = null) {
+  const label = [brand, name, colorway].filter(Boolean).join(' · ');
+  return size ? `${label} (${size})` : label;
 }

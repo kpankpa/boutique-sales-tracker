@@ -18,7 +18,7 @@ import { recordPrepaidSale } from './saleService';
 import { getShopSettings } from './storeService';
 import {
   initializePaystackTransaction,
-  isValidPaystackSignature,
+  isValidPaystackWebhookSignature,
   paystackConfigured,
   verifyPaystackTransaction
 } from './paystackService';
@@ -289,7 +289,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
     const available = stock === null ? 0 : Number(stock);
     if (available < row.qty) {
       throw new AppError(
-        `${displayProductName(product.name, product.size)} only has ${Math.max(0, available)} left online.`,
+        `${displayProductName(product.name, product.size, product.colorway, product.brand)} only has ${Math.max(0, available)} left online.`,
         'INSUFFICIENT_STOCK',
         { sku: product.sku, name: product.name, requested: row.qty, available }
       );
@@ -298,7 +298,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
     lines.push({
       productId: Number(product.id),
       sku: product.sku,
-      name: displayProductName(product.name, product.size),
+      name: displayProductName(product.name, product.size, product.colorway, product.brand),
       size: product.size ?? null,
       qty: row.qty,
       unitPrice,
@@ -354,7 +354,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
   const order = await findOnlineOrderByReference(reference);
   await insertOnlineOrderLines(order.id, lines);
 
-  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const base = String(process.env.APP_URL || baseUrl || '').trim().replace(/\/+$/, '');
   const callbackUrl = `${base}/shop/order/${encodeURIComponent(reference)}`;
 
   // Best-effort owner alert: a customer is attempting an online purchase.
@@ -387,7 +387,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
       }
     });
     if (!initialized?.authorization_url) {
-      throw new AppError('Paystack did not return a checkout link.', 'PAYSTACK_ERROR');
+      throw new AppError('We could not open secure payment. Please try again.', 'PAYMENT_START_FAILED');
     }
     return {
       reference,
@@ -420,21 +420,39 @@ export async function verifyAndFulfilOnlineOrder(reference) {
   if (order.status === 'cancelled') return summarizeOrder(order);
 
   const payment = await verifyPaystackTransaction(cleanReference);
+  const verifiedReference = String(payment?.reference || '').trim();
+  if (verifiedReference !== cleanReference) {
+    await updateOnlineOrder(cleanReference, {
+      status: 'failed',
+      fulfilment_error: 'Paystack returned a different transaction reference.'
+    }).catch(() => {});
+    throw new AppError('We could not verify this payment. Please contact Sneakwise with your order reference.', 'PAYMENT_MISMATCH');
+  }
   const paid = String(payment?.status || '').toLowerCase() === 'success';
 
   if (!paid) {
+    const paymentStatus = String(payment?.status || '').toLowerCase();
+    const terminalFailure = ['failed', 'abandoned', 'reversed'].includes(paymentStatus);
+    if (!terminalFailure) {
+      await updateOnlineOrder(cleanReference, {
+        payment_reference: cleanReference,
+        payment_channel: payment?.channel ?? null,
+        fulfilment_error: null
+      });
+      return summarizeOrder({ ...order, status: 'pending', payment_channel: payment?.channel ?? null, fulfilment_error: null });
+    }
     await updateOnlineOrder(cleanReference, {
       status: 'failed',
       payment_reference: cleanReference,
       payment_channel: payment?.channel ?? null,
       fulfilment_error: payment?.gateway_response || 'Payment was not completed.'
     });
-    return summarizeOrder({ ...order, status: 'failed', payment_channel: payment?.channel ?? null });
+    return summarizeOrder({ ...order, status: 'failed', payment_channel: payment?.channel ?? null, fulfilment_error: payment?.gateway_response || 'Payment was not completed.' });
   }
 
   const expectedAmount = Math.round(Number(order.total) * 100);
   const paidAmount = Number(payment.amount);
-  const paidCurrency = String(payment.currency || CURRENCY).toUpperCase();
+  const paidCurrency = String(payment.currency || '').toUpperCase();
   if (paidAmount !== expectedAmount || paidCurrency !== String(order.currency || CURRENCY).toUpperCase()) {
     await updateOnlineOrder(cleanReference, {
       status: 'failed',
@@ -442,7 +460,7 @@ export async function verifyAndFulfilOnlineOrder(reference) {
       payment_channel: payment?.channel ?? null,
       fulfilment_error: 'The paid amount did not match the order total.'
     });
-    throw new AppError('The payment amount did not match this order.', 'PAYMENT_MISMATCH');
+    throw new AppError('We could not verify this payment. Please contact Sneakwise with your order reference.', 'PAYMENT_MISMATCH');
   }
 
   const paidAt = payment.paid_at || new Date().toISOString();
@@ -556,8 +574,8 @@ export async function lookupOnlineOrder(reference, email) {
   return safe;
 }
 
-export async function handlePaystackWebhook(rawBody, signature) {
-  if (!isValidPaystackSignature(rawBody, signature)) {
+export async function handlePaystackWebhook(rawBody, signatures) {
+  if (!isValidPaystackWebhookSignature(rawBody, signatures)) {
     throw new AppError('Invalid Paystack signature.', 'INVALID_SIGNATURE');
   }
   let event;

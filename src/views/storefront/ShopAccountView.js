@@ -16,6 +16,7 @@ export default function ShopAccountView() {
   const [loginForm, setLoginForm] = useState(emptyLogin);
   const [profileForm, setProfileForm] = useState({ name: '', email: '', defaultAddress: '' });
   const [busy, setBusy] = useState(false);
+  const [pinVisible, setPinVisible] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -133,36 +134,45 @@ export default function ShopAccountView() {
         {message && <div className="alert alert-success" role="status">{message}</div>}
 
         {!account && mode === 'register' && (
-          <form className="shop-form-grid" onSubmit={onRegister}>
+          <form className="shop-form-grid shop-account-form" onSubmit={onRegister}>
             <Field label="Full name" required>
-              <Input value={registerForm.name} onChange={(e) => setRegisterForm({ ...registerForm, name: e.target.value })} placeholder="e.g. Kwame Mensah" maxLength={80} required />
+              <Input autoComplete="name" value={registerForm.name} onChange={(e) => setRegisterForm({ ...registerForm, name: e.target.value })} placeholder="e.g. Kwame Mensah" maxLength={80} required />
             </Field>
-            <Field label="Phone number" required hint="Use the number you shop with. This will be used to sign in.">
-              <Input type="tel" value={registerForm.phone} onChange={(e) => setRegisterForm({ ...registerForm, phone: e.target.value })} placeholder="024 123 4567" maxLength={30} required />
+            <Field label="Phone number" required hint="Use the number you shop with. It will be your sign-in ID.">
+              <Input type="tel" inputMode="tel" autoComplete="tel" value={registerForm.phone} onChange={(e) => setRegisterForm({ ...registerForm, phone: e.target.value })} placeholder="024 123 4567" maxLength={30} required />
             </Field>
-            <Field label="Email (optional)" hint="Helpful for receipts and order updates.">
-              <Input type="email" value={registerForm.email} onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })} placeholder="you@example.com" maxLength={160} />
+            <Field label="Create a 4 to 6 digit PIN" required hint="You’ll use this PIN to sign in. Keep it private.">
+              <div className="shop-account-secret">
+                <Input type={pinVisible ? 'text' : 'password'} inputMode="numeric" autoComplete="new-password" value={registerForm.pin} onChange={(e) => setRegisterForm({ ...registerForm, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="4 to 6 digits" maxLength={6} minLength={4} pattern="\\d{4,6}" title="Enter 4 to 6 digits" required />
+                <button type="button" className="shop-account-reveal" aria-label={pinVisible ? 'Hide PIN' : 'Show PIN'} aria-pressed={pinVisible} onClick={() => setPinVisible((visible) => !visible)}>{pinVisible ? 'Hide' : 'Show'}</button>
+              </div>
             </Field>
-            <Field label="Delivery address (optional)" hint="You can change this at checkout.">
-              <Input value={registerForm.defaultAddress} onChange={(e) => setRegisterForm({ ...registerForm, defaultAddress: e.target.value })} placeholder="House, street, area, city" maxLength={240} />
-            </Field>
-            <Field label="Create a 4 to 6 digit PIN" required hint="You will use this PIN to sign in next time. Keep it private.">
-              <Input type="password" inputMode="numeric" value={registerForm.pin} onChange={(e) => setRegisterForm({ ...registerForm, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="e.g. 1234" maxLength={6} required />
-            </Field>
+            <details className="shop-account-extra">
+              <summary>Add email or delivery address <span>(optional)</span></summary>
+              <div className="shop-form-grid">
+                <Field label="Email" hint="For receipts and order updates.">
+                  <Input type="email" autoComplete="email" value={registerForm.email} onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })} placeholder="you@example.com" maxLength={160} />
+                </Field>
+                <Field label="Delivery address" hint="You can also add this at checkout.">
+                  <Input autoComplete="street-address" value={registerForm.defaultAddress} onChange={(e) => setRegisterForm({ ...registerForm, defaultAddress: e.target.value })} placeholder="House, street, area, city" maxLength={240} />
+                </Field>
+              </div>
+            </details>
             <div className="shop-checkout-actions shop-account-actions">
               <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Creating account...' : 'Create account'}</button>
-              <button type="button" className="btn btn-ghost" onClick={() => { setMode('login'); setError(''); setMessage(''); }}>I already have an account</button>
+              <button type="button" className="btn btn-ghost" onClick={() => { setMode('login'); setError(''); setMessage(''); }}>Already have an account? Sign in</button>
             </div>
+            <p className="shop-account-privacy">We use these details to process orders, delivery and support. See our <a href="/shop/terms">Terms</a>.</p>
           </form>
         )}
 
         {!account && mode === 'login' && (
           <form className="shop-form-grid" onSubmit={onLogin}>
             <Field label="Phone number" required>
-              <Input type="tel" value={loginForm.phone} onChange={(e) => setLoginForm({ ...loginForm, phone: e.target.value })} placeholder="024 123 4567" maxLength={30} required />
+              <Input type="tel" inputMode="tel" autoComplete="tel" value={loginForm.phone} onChange={(e) => setLoginForm({ ...loginForm, phone: e.target.value })} placeholder="024 123 4567" maxLength={30} required />
             </Field>
             <Field label="PIN" required>
-              <Input type="password" inputMode="numeric" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="Your 4 to 6 digit PIN" maxLength={6} required />
+              <div className="shop-account-secret"><Input type={pinVisible ? 'text' : 'password'} inputMode="numeric" autoComplete="current-password" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="4 to 6 digits" maxLength={6} required /><button type="button" className="shop-account-reveal" aria-label={pinVisible ? 'Hide PIN' : 'Show PIN'} aria-pressed={pinVisible} onClick={() => setPinVisible((visible) => !visible)}>{pinVisible ? 'Hide' : 'Show'}</button></div>
             </Field>
             <div className="shop-checkout-actions">
               <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button>
@@ -194,13 +204,13 @@ export default function ShopAccountView() {
       </section>
 
       <aside className="shop-panel shop-summary">
-        <h2>Why create an account?</h2>
+        <h2>{account ? 'Your account' : 'Why create an account?'}</h2>
         <div className="shop-preview-lines">
           <div className="shop-preview-row"><span><strong>Faster checkout</strong><small>Your name and phone number are filled in for you.</small></span></div>
           <div className="shop-preview-row"><span><strong>Easy tracking</strong><small>Use your details to follow up on orders quickly.</small></span></div>
-          <div className="shop-preview-row"><span><strong>No pressure</strong><small>Guest checkout is still available if you prefer.</small></span></div>
+          {!account && <div className="shop-preview-row"><span><strong>No pressure</strong><small>Guest checkout is still available if you prefer.</small></span></div>}
         </div>
-        <p className="muted small">Your account is protected with a PIN. We only use your details to process orders, delivery, and support.</p>
+        {!account && <p className="muted small">Your account is protected with a PIN. We only use your details to process orders, delivery, and support.</p>}
         <a className="btn btn-secondary" href="/shop">Continue shopping</a>
       </aside>
     </div>

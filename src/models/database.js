@@ -189,6 +189,8 @@ const schema = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sku TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
+    brand TEXT,
+    colorway TEXT,
     category TEXT NOT NULL DEFAULT 'other',
     size TEXT,
     barcode TEXT,
@@ -428,9 +430,13 @@ export async function createSchema() {
 
   for (const statement of [
     "ALTER TABLE products ADD COLUMN category TEXT NOT NULL DEFAULT 'other'",
+    'ALTER TABLE products ADD COLUMN brand TEXT',
+    'ALTER TABLE products ADD COLUMN colorway TEXT',
     'ALTER TABLE products ADD COLUMN size TEXT',
     'ALTER TABLE products ADD COLUMN barcode TEXT',
     'ALTER TABLE products ADD COLUMN image_url TEXT',
+    'ALTER TABLE products ADD COLUMN image_urls TEXT',
+    'ALTER TABLE products ADD COLUMN image_positions TEXT',
     'ALTER TABLE sale_lines ADD COLUMN size_snapshot TEXT'
   ]) {
     try {

@@ -44,7 +44,7 @@ function buildLines(items) {
     return {
       productId: product.id,
       sku: product.sku,
-      name: displayProductName(product.name, product.size),
+      name: displayProductName(product.name, product.size, product.colorway, product.brand),
       size: product.size ?? null,
       qty,
       unitPrice: product.price,

@@ -7,13 +7,13 @@ import BrandLoader from '../components/BrandLoader';
 import { groupProducts } from '../../viewmodels/storefront/groupProducts';
 
 export default function WishlistView() {
-  const { catalog, wishlist, loading } = useStorefront();
+  const { catalog, wishlist, loading, storageReady } = useStorefront();
   const saved = useMemo(
     () => groupProducts(catalog.products.filter((product) => wishlist.includes(product.id))),
     [catalog.products, wishlist]
   );
 
-  if (loading) return <BrandLoader label="Loading your saved pairs" />;
+  if (loading || !storageReady) return <BrandLoader label="Loading your saved pairs" />;
 
   if (!loading && saved.length === 0) {
     return (

@@ -192,7 +192,7 @@ export function usePos() {
 
     const record = stockBySku[product.sku];
     if (record && Number(record.qty) <= 0) {
-      setError(`${displayProductName(product.name, product.size)} is out of stock.`);
+      setError(`${displayProductName(product.name, product.size, product.colorway, product.brand)} is out of stock.`);
       return null;
     }
 

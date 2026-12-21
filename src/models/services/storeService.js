@@ -257,17 +257,28 @@ export async function getShopProduct(productId) {
   // Group sizes the same way the storefront cards do: one style per name +
   // category, ignoring case and spacing differences in the product name.
   const normalizeName = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const styleKey = (row) => `${String(row.category ?? '')}::${normalizeName(row.name)}`;
+  const styleKey = (row) => `${String(row.category ?? '')}::${normalizeName(row.brand)}::${normalizeName(row.name)}::${normalizeName(row.colorway)}`;
+  const modelKey = (row) => `${String(row.category ?? '')}::${normalizeName(row.brand)}::${normalizeName(row.name)}`;
   const productStyle = styleKey(product);
 
   const variants = catalog.products
     .filter((row) => styleKey(row) === productStyle)
     .sort((a, b) => String(a.size || '').localeCompare(String(b.size || ''), undefined, { numeric: true }));
 
+  const colorways = catalog.products
+    .filter((row) => modelKey(row) === modelKey(product))
+    .filter((row) => row.colorway && normalizeName(row.colorway) !== normalizeName(product.colorway))
+    .reduce((rows, row) => {
+      if (!rows.some((entry) => normalizeName(entry.colorway) === normalizeName(row.colorway))) {
+        rows.push(row);
+      }
+      return rows;
+    }, []);
+
   const priceBand = Math.floor(product.price / 100);
   const seenStyles = new Set();
   const recommendations = catalog.products
-    .filter((row) => styleKey(row) !== productStyle)
+    .filter((row) => modelKey(row) !== modelKey(product))
     .map((row) => ({
       product: row,
       score: (row.category === product.category ? 4 : 0)
@@ -292,6 +303,7 @@ export async function getShopProduct(productId) {
   return {
     product,
     variants,
+    colorways,
     recommendations,
     companyName: catalog.companyName,
     whatsappNumber: catalog.whatsappNumber,
@@ -302,11 +314,11 @@ export async function getShopProduct(productId) {
 }
 
 export async function getShopCatalog() {
-  const [settings, categories, products, stock] = await Promise.all([
-    getShopSettings(),
+  const settings = await getShopSettings();
+  const [categories, products, stock] = await Promise.all([
     listCategories(),
     listPublicProducts(),
-    listStockTotals()
+    listStockTotals(settings.fulfilmentBranchId)
   ]);
 
   const allCategories = new Map(categories.map((category) => [category.id, category]));
@@ -343,11 +355,37 @@ export async function getShopCatalog() {
         id: Number(product.id),
         sku: product.sku,
         name: product.name,
+        brand: product.brand || null,
+        colorway: product.colorway || null,
+        createdAt: product.created_at || null,
         category: product.category,
         categoryLabel: category?.name || categoryLabel(product.category),
         size: product.size || null,
         sizeLabel: category?.sizeLabel || 'Size',
         imageUrl: product.image_url || null,
+        imageUrls: (() => {
+          try {
+            const images = JSON.parse(product.image_urls || '[]');
+            return Array.isArray(images) && images.length ? images : product.image_url ? [product.image_url] : [];
+          } catch { return product.image_url ? [product.image_url] : []; }
+        })(),
+        imagePositions: (() => {
+          const count = (() => {
+            try { const rows = JSON.parse(product.image_urls || '[]'); return Array.isArray(rows) && rows.length ? rows.length : product.image_url ? 1 : 0; }
+            catch { return product.image_url ? 1 : 0; }
+          })();
+          try {
+            const positions = JSON.parse(product.image_positions || '[]');
+            return Array.from({ length: count }, (_, index) => {
+              const x = Number(positions?.[index]?.x);
+              const y = Number(positions?.[index]?.y);
+              return {
+                x: Number.isFinite(x) ? Math.max(0, Math.min(100, x)) : 50,
+                y: Number.isFinite(y) ? Math.max(0, Math.min(100, y)) : 50
+              };
+            });
+          } catch { return Array.from({ length: count }, () => ({ x: 50, y: 50 })); }
+        })(),
         price: Number(product.price) || 0,
         featured: Boolean(product.featured),
         units,

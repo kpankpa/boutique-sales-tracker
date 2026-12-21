@@ -78,12 +78,14 @@ export function useAdmin() {
           break;
         }
         case 'Products': {
-          const [productList, categoryList] = await Promise.all([
+          const [productList, categoryList, branchList] = await Promise.all([
             apiGet('/products'),
-            apiGet('/categories')
+            apiGet('/categories'),
+            apiGet('/branches')
           ]);
           setProducts(productList);
           setCategories(categoryList);
+          setBranches(branchList);
           break;
         }
         case 'Stock': {
@@ -151,10 +153,10 @@ export function useAdmin() {
     setError('');
     setMessage('');
     try {
-      await apiPost(path, payload);
+      const data = await apiPost(path, payload);
       await load(tab);
-      setMessage(successMessage);
-      return true;
+      setMessage(typeof successMessage === 'function' ? successMessage(data) : successMessage);
+      return data ?? true;
     } catch (failure) {
       setError(failure.message);
       return false;
@@ -205,7 +207,11 @@ export function useAdmin() {
     loading,
     error,
     message,
-    createProduct: (payload) => submit('/products', payload, 'Product saved.'),
+    createProduct: (payload) => submit('/products', payload, (result) => {
+      const count = Number(result?.count) || 0;
+      const skipped = Number(result?.skipped) || 0;
+      return `Saved ${count} new variant${count === 1 ? '' : 's'}${skipped ? `; left ${skipped} existing variant${skipped === 1 ? '' : 's'} and stock unchanged.` : '.'}`;
+    }),
     updateProduct: (payload) => submit('/products/update', payload, 'Product updated.'),
     createCategory: (payload) => submit('/categories', payload, 'Category saved.'),
     updateCategory: (payload) => submit('/categories/update', payload, 'Category updated.'),

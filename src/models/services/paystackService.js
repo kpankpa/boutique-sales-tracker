@@ -50,7 +50,7 @@ async function paystackRequest(path, options = {}) {
     const aborted = failure?.name === 'AbortError';
     console.error('[paystack] network error', { aborted, message: failure?.message });
     throw new AppError(
-      aborted ? 'Paystack took too long to respond. Please try again.' : 'Could not reach Paystack. Please try again.',
+      aborted ? 'Secure payment is taking longer than expected. Please try again.' : 'We could not connect to secure payment. Please try again.',
       'PAYSTACK_UNREACHABLE'
     );
   } finally {
@@ -59,8 +59,8 @@ async function paystackRequest(path, options = {}) {
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.status === false) {
-    const message = body.message || 'Paystack could not process the request.';
-    throw new AppError(message, 'PAYSTACK_ERROR', { status: response.status });
+    console.error('[paystack] API request failed', { status: response.status, message: body.message || null });
+    throw new AppError('We could not start secure payment. Please try again or contact Sneakwise.', 'PAYMENT_START_FAILED', { status: response.status });
   }
   return body.data ?? body;
 }
@@ -100,4 +100,33 @@ export function isValidPaystackSignature(rawBody, signature) {
   const expected = Buffer.from(paystackSignature(rawBody));
   const provided = Buffer.from(String(signature));
   return expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+}
+
+function safeHexEqual(expectedHex, suppliedHex) {
+  const supplied = String(suppliedHex || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{128}$/.test(supplied)) return false;
+  const expected = Buffer.from(expectedHex, 'hex');
+  const actual = Buffer.from(supplied, 'hex');
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+
+// Paystack's newer signing secret uses a timestamped Paystack-Signature header.
+// Keep the legacy secret-key signature active during dashboard migration.
+export function isValidPaystackWebhookSignature(rawBody, { paystackSignature, legacySignature } = {}) {
+  const webhookSecret = String(process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET || '').trim();
+  const header = String(paystackSignature || '').trim();
+  if (webhookSecret && header) {
+    const fields = header.split(',').map((part) => part.trim());
+    const timestampField = fields.find((part) => part.startsWith('t='));
+    const timestamp = Number(timestampField?.slice(2));
+    const now = Math.floor(Date.now() / 1000);
+    if (!Number.isInteger(timestamp) || Math.abs(now - timestamp) > 300) return false;
+    const signatures = fields
+      .filter((part) => part.startsWith('v1='))
+      .map((part) => part.slice(3).split(':').at(-1))
+      .filter(Boolean);
+    const expected = crypto.createHmac('sha512', webhookSecret).update(`${timestamp}.${rawBody}`).digest();
+    if (signatures.some((signature) => safeHexEqual(expected.toString('hex'), signature))) return true;
+  }
+  return isValidPaystackSignature(rawBody, legacySignature);
 }

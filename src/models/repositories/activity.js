@@ -21,7 +21,7 @@ export async function listStock({ limit = 200, branchId = null } = {}) {
   const args = branchId ? [branchId, limit] : [limit];
   const result = await database.execute({
     sql: `SELECT b.id AS branch_id, b.name AS branch_name,
-                 p.id AS product_id, p.sku, p.name AS product_name, p.category, p.size,
+                 p.id AS product_id, p.sku, p.name AS product_name, p.brand, p.colorway, p.category, p.size,
                  s.qty, s.low_at
           FROM stock s
           JOIN branches b ON b.id = s.branch_id
@@ -36,14 +36,17 @@ export async function listStock({ limit = 200, branchId = null } = {}) {
 
 // Storefront availability is a summed signal, not a reservation. Grouping by
 // only the aggregated key keeps this valid on both SQLite and PostgreSQL.
-export async function listStockTotals() {
-  const result = await database.execute(
-    `SELECT s.product_id, SUM(s.qty) AS units
-     FROM stock s
-     JOIN branches b ON b.id = s.branch_id
-     WHERE b.active = 1
-     GROUP BY s.product_id`
-  );
+export async function listStockTotals(branchId = null) {
+  const id = Number(branchId);
+  if (!Number.isInteger(id) || id <= 0) return [];
+  const result = await database.execute({
+    sql: `SELECT s.product_id, SUM(s.qty) AS units
+          FROM stock s
+          JOIN branches b ON b.id = s.branch_id
+          WHERE b.active = 1 AND s.branch_id = ?
+          GROUP BY s.product_id`,
+    args: [id]
+  });
   return result.rows.map((row) => ({
     productId: Number(row.product_id),
     units: Math.max(0, Number(row.units) || 0)
@@ -52,7 +55,7 @@ export async function listStockTotals() {
 
 export async function listLowStock(limit = 20) {
   const result = await database.execute({
-    sql: `SELECT b.name AS branch_name, p.sku, p.name, p.category, p.size, s.qty, s.low_at
+    sql: `SELECT b.name AS branch_name, p.sku, p.name, p.brand, p.colorway, p.category, p.size, s.qty, s.low_at
           FROM stock s
           JOIN products p ON p.id = s.product_id
           JOIN branches b ON b.id = s.branch_id

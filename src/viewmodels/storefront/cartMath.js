@@ -19,7 +19,7 @@ export function deliveryFeeOf(option) {
 }
 
 export function deliveryFeeLabel(option) {
-  if (deliveryIsQuote(option)) return 'To be confirmed';
+  if (deliveryIsQuote(option)) return 'Fee shared before delivery';
   const fee = Math.max(0, Number(option?.fee) || 0);
   return fee > 0 ? money(fee) : 'Free';
 }

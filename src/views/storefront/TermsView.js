@@ -33,8 +33,8 @@ export default function TermsView() {
           <section className="terms-section">
             <h2>2. Prices and payment</h2>
             <p>Prices are shown in Ghana Cedis (GHS). The total shown at checkout is the amount due for the items in your bag and any delivery fee that is fixed at checkout.</p>
-            <p>Online payments are processed securely through Paystack. Sneakwise does not collect or store your card, mobile money PIN, or bank login details.</p>
-            <p>An order is confirmed only after payment has been successfully received and confirmed.</p>
+            <p>Online payments are handled securely by our payment provider. Sneakwise does not receive or store your card number, mobile money PIN, or bank login details.</p>
+            <p>Your order is confirmed once we receive your payment.</p>
           </section>
 
           <section className="terms-section">
@@ -45,18 +45,18 @@ export default function TermsView() {
                 <li key={option.label}>
                   <strong>{formatDeliveryLabel(option.label)}:</strong>{' '}
                   {deliveryIsQuote(option)
-                    ? 'Delivery fee will be communicated after order confirmation and before dispatch.'
+                    ? 'We will tell you the delivery fee before delivery.'
                     : `${deliveryFeeLabel(option)}${Number(option.fee) > 0 ? ' flat delivery fee.' : '.'}`}
                 </li>
               )) : (
                 <>
                   <li><strong>Pickup at Sneakwise:</strong> Free.</li>
-                  <li><strong>Delivery in Accra:</strong> Delivery fee may be a flat rate or confirmed after order review, depending on the option shown at checkout.</li>
-                  <li><strong>Delivery outside Accra:</strong> Delivery fee will be communicated after order confirmation and before dispatch.</li>
+                  <li><strong>Delivery in Accra:</strong> The fee shown at checkout is fixed. If no fee is listed, we will tell you the cost before delivery.</li>
+                  <li><strong>Delivery outside Accra:</strong> We will tell you the delivery fee before delivery.</li>
                 </>
               )}
             </ul>
-            <p>For delivery options marked as “To be confirmed”, we will contact you after your order is confirmed to agree on the delivery fee and delivery details before dispatch. If you do not agree to the confirmed delivery arrangement, we will offer a pickup option or a refund of the item amount paid, where applicable.</p>
+            <p>For delivery options without a listed fee, the fee is not included in your online payment. We will tell you the cost before delivery. If you do not agree to the delivery cost, we will offer pickup or a refund of the item amount paid, where applicable.</p>
             <p>Please provide a correct phone number and, for courier deliveries, a complete delivery address. Delivery times may vary based on your location, rider availability, and order confirmation time.</p>
           </section>
 
@@ -86,7 +86,7 @@ export default function TermsView() {
           <section className="terms-section">
             <h2>7. Customer information</h2>
             <p>You are responsible for providing accurate contact and delivery details. We use your information to process orders, confirm delivery, send receipts, and provide support.</p>
-            <p>We do not sell your personal information. Payment details are handled by Paystack under their security and compliance controls.</p>
+            <p>We do not sell your personal information. Your payment details are handled by our payment provider and are not stored by Sneakwise.</p>
           </section>
 
           <section className="terms-section">

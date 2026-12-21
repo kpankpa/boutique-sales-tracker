@@ -16,7 +16,10 @@ export function dateTime(value) {
 }
 
 export function formatDeliveryLabel(value) {
-  const raw = String(value ?? '').trim();
+  const raw = String(value ?? '')
+    .replace(/\s*[,|:-]?\s*(?:delivery\s+)?fee\s+(?:to be\s+)?confirmed\s+(?:on|via)\s+whatsapp\b/ig, '')
+    .replace(/\s*[,|:-]?\s*(?:confirmed|to be confirmed)\s+(?:on|via)\s+whatsapp\b/ig, '')
+    .trim();
   if (!raw) return '';
   const parts = raw
     .split(/\s+[\u2013\u2014-]\s+/)

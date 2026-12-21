@@ -2,9 +2,12 @@
 
 import { useStorefront } from './StorefrontProvider';
 import { money } from '../../viewmodels/storefront/cartMath';
+import BrandLoader from '../components/BrandLoader';
 
 export default function CartView() {
-  const { cart, subtotal, updateQty, removeFromCart } = useStorefront();
+  const { cart, subtotal, updateQty, removeFromCart, storageReady } = useStorefront();
+
+  if (!storageReady) return <BrandLoader label="Loading your bag" />;
 
   if (cart.length === 0) {
     return (
@@ -37,7 +40,8 @@ export default function CartView() {
               </div>
               <div className="shop-line-info">
                 <strong>{item.name}</strong>
-                <span>{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'} | {item.sku}</span>
+                <span>{item.colorway ? `${item.colorway} · ` : ''}{item.size ? `${item.sizeLabel}: ${item.size}` : 'One size'}</span>
+                <span className="muted">Style code: {item.sku}</span>
                 <span className="muted">{money(item.price)} each</span>
               </div>
               <div className="shop-line-actions">
@@ -88,7 +92,7 @@ export default function CartView() {
           Continue to secure checkout
         </a>
         <p className="muted">
-          Pay securely with Paystack. Some delivery options have a flat fee, while others are confirmed after order review before dispatch.
+          Pay securely by card or mobile money. Some delivery fees are fixed. For other delivery options, we will tell you the fee before delivery.
         </p>
       </aside>
     </div>

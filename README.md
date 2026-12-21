@@ -110,15 +110,15 @@ In Admin → Products, pick a category, enter a style code, select sizes, and sa
 
 ## Public storefront and online checkout
 
-The storefront lives at `/shop`. It reads `GET /api/shop/catalog`, a public but deliberately narrow projection: active footwear products, safe images, prices, category labels, delivery labels/fees, a size guide and summed availability across active branches. Cost price, barcodes, branch names, staff and customer data are never returned.
+The storefront lives at `/shop`. It reads `GET /api/shop/catalog`, a public but deliberately narrow projection: active footwear products, safe product galleries, prices, category labels, delivery labels/fees, a size guide and availability at the configured online fulfilment branch. Cost price, barcodes, branch names, staff and customer data are never returned.
 
 Visitors can search, filter by category and size, save favourites, build a bag, and open `/shop/checkout`. The header shows a live bag count, and `/shop/track` lets a customer look up an order with the reference and the email used at checkout.
 
-The catalogue returns one row per sellable size, but the storefront groups them into **one card per style**. Each card carries the available sizes as pills, and picking a size updates the price, style code and stock before the shopper adds it to the bag. A card tap opens a **quick-view drawer** with the same size pills and the size guide; the full `/shop/product/[id]` page adds a spec block, wishlist action and **You may also like** styles from `GET /api/shop/product?id=…`. WhatsApp is not used before purchase; it stays a post-purchase support channel on the confirmation and tracking pages.
+The catalogue returns one row per sellable size, but the storefront groups the same model into **one card with visual colourway swatches**. Selecting a colour changes the shoe photo, available sizes, price and style code. Each colourway can have up to eight compressed photos; the quick-view drawer and full product page both let shoppers compare colourway photos, choose sizes and inspect the gallery. The product page also includes the size guide, wishlist action and **You may also like** styles from `GET /api/shop/product?id=…`. Availability comes from the configured online fulfilment branch and is checked again at checkout.
 
 Checkout collects the customer name, phone, email (required by Paystack), delivery choice, a delivery address for courier orders and an optional note, then calls `POST /api/shop/checkout`. The server re-checks every SKU and quantity against live stock in the fulfilment branch, validates the address, locks the line prices into `online_order_lines`, adds the configured delivery fee and asks Paystack to initialise a transaction. The shopper is redirected to Paystack and returns to `/shop/order/[reference]`, which verifies the payment with Paystack, refreshes while a payment is still confirming, and shows the receipt, delivery address and a tracking link.
 
-Payments are confirmed twice: the return page calls `GET /api/shop/checkout/verify`, and Paystack's signed webhook posts to `POST /api/shop/paystack/webhook` (HMAC-SHA512 of the raw body). Both paths are idempotent through `clientRef = online:<reference>` and a unique `sales.client_ref`, so a callback and webhook cannot double-sell. A successful payment creates a real sale owned by a hidden `online-store` account (`payment_method = online`, Paystack reference stored as the transaction ID), reduces branch stock, and appears in Admin → Online orders and Admin → Sales with a printable receipt barcode.
+The shopper returns to `/shop/order/[reference]`, where the server verifies the payment with Paystack before fulfilment. A signed webhook is also verified against the raw request body. Configure `PAYSTACK_WEBHOOK_SIGNING_SECRET` in Paystack API settings and keep legacy secret-key signature verification active during dashboard rollout. Both paths verify the transaction reference, exact amount and currency, then use the unique `sales.client_ref` to prevent duplicate sales. Pending Mobile Money confirmations stay pending and the return page checks again. A successful payment records one sale, reduces fulfilment-branch stock and appears in Admin online orders and sales.
 
 If stock disappears after payment, the order stays **paid** with a `fulfilment_error` instead of failing the charge. Staff fix stock and press **Retry fulfilment** in Admin → Online orders; the retry never charges again and still creates exactly one sale.
 
@@ -130,6 +130,8 @@ Set these server-side environment variables (see `.env.example`):
 
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_...
+# Optional timestamped webhook signing secret from Paystack API configuration
+PAYSTACK_WEBHOOK_SIGNING_SECRET=whsec_...
 # Optional; defaults to https://api.paystack.co
 PAYSTACK_BASE_URL=
 # Optional public domain for the return page; defaults to the request origin
@@ -250,7 +252,7 @@ Stop the app, copy the backup over `data/pos.db`, start the app, sign in and con
 
 1. Create a Neon PostgreSQL project and copy the pooled connection string (`…-pooler.…neon.tech/neondb?sslmode=require`).
 2. Create a Vercel project from this repository.
-3. Add `DATABASE_URL` (the Neon string) and a long random `SESSION_SECRET`. For product photos also add `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET=sales-bin` (plus optional `S3_PUBLIC_BASE_URL`). For online payments add `PAYSTACK_SECRET_KEY` and `APP_URL` (the public domain). Optionally add `LOGIN_MAX_ATTEMPTS` and `AUDIT_RETENTION_DAYS`. No `DATABASE_AUTH_TOKEN` is needed for Neon.
+3. Add `DATABASE_URL` (the Neon string) and a long random `SESSION_SECRET`. For product photos also add `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `S3_BUCKET=sales-bin` (plus optional `S3_PUBLIC_BASE_URL`). For live payments, add `PAYSTACK_SECRET_KEY` (the live `sk_live_...` key), `PAYSTACK_WEBHOOK_SIGNING_SECRET` (the live `whsec_...` signing secret) and `APP_URL` (your public `https://` domain) to the Vercel Production environment. Redeploy after adding or changing them. `PAYSTACK_BASE_URL` can stay unset; the app uses Paystack's production API by default. This app redirects customers to Paystack-hosted checkout, so it does not need a public key. Optionally add `LOGIN_MAX_ATTEMPTS` and `AUDIT_RETENTION_DAYS`. No `DATABASE_AUTH_TOKEN` is needed for Neon.
 4. Deploy and open `/staff/install`.
 5. Add `https://<your-domain>/api/shop/paystack/webhook` as the webhook URL in the Paystack dashboard.
 6. Smoke test: install → sign in → add product → record sale → view daily summary → complete one test online checkout.

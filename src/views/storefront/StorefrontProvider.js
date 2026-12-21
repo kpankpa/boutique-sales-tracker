@@ -26,31 +26,38 @@ const emptyCatalog = {
 
 const StorefrontContext = createContext(null);
 
-export function StorefrontProvider({ children }) {
-  const [catalog, setCatalog] = useState(emptyCatalog);
+function catalogFrom(data) {
+  return {
+    companyName: data?.companyName || 'Sneakwise',
+    whatsappNumber: data?.whatsappNumber || '',
+    posterImageUrl: data?.posterImageUrl || null,
+    deliveryOptions: Array.isArray(data?.deliveryOptions) ? data.deliveryOptions : [],
+    sizeGuide: data?.sizeGuide && typeof data.sizeGuide === 'object' ? data.sizeGuide : null,
+    categories: Array.isArray(data?.categories) ? data.categories : [],
+    products: Array.isArray(data?.products) ? data.products : [],
+    paymentsEnabled: Boolean(data?.paymentsEnabled)
+  };
+}
+
+export function StorefrontProvider({ children, initialCatalog = null }) {
+  const [catalog, setCatalog] = useState(() => catalogFrom(initialCatalog || emptyCatalog));
   const [cart, setCart] = useState([]);
   const [wishlist, setWishlist] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setCart(readCart());
+    const storedCart = readCart();
+    const nextCart = initialCatalog ? reconcileCart(storedCart, initialCatalog.products || []) : storedCart;
+    setCart(nextCart);
+    if (initialCatalog) writeCart(nextCart);
     setWishlist(readWishlist());
     setHydrated(true);
-  }, []);
+  }, [initialCatalog]);
 
   const applyCatalog = useCallback((data) => {
-    const nextCatalog = {
-      companyName: data?.companyName || 'Sneakwise',
-      whatsappNumber: data?.whatsappNumber || '',
-      posterImageUrl: data?.posterImageUrl || null,
-      deliveryOptions: Array.isArray(data?.deliveryOptions) ? data.deliveryOptions : [],
-      sizeGuide: data?.sizeGuide && typeof data.sizeGuide === 'object' ? data.sizeGuide : null,
-      categories: Array.isArray(data?.categories) ? data.categories : [],
-      products: Array.isArray(data?.products) ? data.products : [],
-      paymentsEnabled: Boolean(data?.paymentsEnabled)
-    };
+    const nextCatalog = catalogFrom(data);
     setCatalog(nextCatalog);
     setCart((current) => {
       const next = reconcileCart(current, nextCatalog.products);
@@ -75,8 +82,8 @@ export function StorefrontProvider({ children }) {
   }, [applyCatalog]);
 
   useEffect(() => {
-    if (hydrated) refreshCatalog();
-  }, [hydrated, refreshCatalog]);
+    if (hydrated && !initialCatalog) refreshCatalog();
+  }, [hydrated, initialCatalog, refreshCatalog]);
 
   useEffect(() => {
     if (hydrated) trackShopEvent('shop_view', { meta: { source: 'catalog' } });
@@ -98,6 +105,7 @@ export function StorefrontProvider({ children }) {
           productId: product.id,
           sku: product.sku,
           name: product.name,
+          colorway: product.colorway || '',
           categoryLabel: product.categoryLabel,
           size: product.size,
           sizeLabel: product.sizeLabel,
@@ -158,6 +166,7 @@ export function StorefrontProvider({ children }) {
     catalog,
     cart,
     wishlist,
+    storageReady: hydrated,
     loading,
     error,
     refreshCatalog,
@@ -170,7 +179,7 @@ export function StorefrontProvider({ children }) {
     cartCount: cart.reduce((total, item) => total + item.qty, 0),
     subtotal: cartSubtotal(cart)
   }), [
-    catalog, cart, wishlist, loading, error, refreshCatalog,
+    catalog, cart, wishlist, hydrated, loading, error, refreshCatalog,
     addToCart, updateQty, removeFromCart, clearCart, toggleWishlist
   ]);
 

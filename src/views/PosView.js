@@ -98,7 +98,7 @@ export default function PosView() {
     setProductSearchInput('');
     if (product) {
       rememberRecent(`${product.category || 'other'}||${product.name}`);
-      setScanFlash({ message: `Added ${displayProductName(product.name, product.size)}`, tone: 'success' });
+      setScanFlash({ message: `Added ${displayProductName(product.name, product.size, product.colorway, product.brand)}`, tone: 'success' });
     }
   };
 
@@ -244,7 +244,7 @@ export default function PosView() {
   };
 
   const cartColumns = [
-    { key: 'name', label: 'Item', render: (line) => <><strong>{displayProductName(line.name, line.size)}</strong><br /><small>{line.sku}</small></> },
+    { key: 'name', label: 'Item', render: (line) => <><strong>{displayProductName(line.name, line.size, line.colorway, line.brand)}</strong><br /><small>{line.sku}</small></> },
     { key: 'qty', label: 'Qty', render: (line) => (
       <Input
         type="number"
@@ -252,13 +252,13 @@ export default function PosView() {
         value={line.qty}
         onChange={(event) => pos.setQuantity(line.sku, event.target.value)}
         className="qty-input"
-        aria-label={`Quantity for ${displayProductName(line.name, line.size)}`}
+        aria-label={`Quantity for ${displayProductName(line.name, line.size, line.colorway, line.brand)}`}
       />
     ) },
     { key: 'price', label: 'Price', render: (line) => money(line.price) },
     { key: 'total', label: 'Total', render: (line) => money(line.price * line.qty) },
     { key: 'remove', label: '', render: (line) => (
-      <Button variant="ghost" onClick={() => { setRemovedLine(line); pos.removeLine(line.sku); }} aria-label={`Remove ${displayProductName(line.name, line.size)}`}>×</Button>
+      <Button variant="ghost" onClick={() => { setRemovedLine(line); pos.removeLine(line.sku); }} aria-label={`Remove ${displayProductName(line.name, line.size, line.colorway, line.brand)}`}>×</Button>
     ) }
   ];
 
@@ -310,7 +310,7 @@ export default function PosView() {
       {pos.receipt?.queued && <div className="alert alert-warn">Saved on this device. It will sync when the internet returns.</div>}
       {removedLine && (
         <div className="toast" role="status">
-          <span>Removed {displayProductName(removedLine.name, removedLine.size)}.</span>
+          <span>Removed {displayProductName(removedLine.name, removedLine.size, removedLine.colorway, removedLine.brand)}.</span>
           <Button variant="secondary" onClick={() => { pos.restoreLine(removedLine); setRemovedLine(null); }}>Undo</Button>
         </div>
       )}

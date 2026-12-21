@@ -17,15 +17,30 @@ import { ImagePicker } from './components/ImagePicker';
 import { Icon } from './components/Icon';
 import { productLabelBarcode } from '../models/barcode';
 
+const blankColorway = () => ({
+  id: `colorway-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  colorway: '',
+  sizes: [],
+  openingStockBySize: {},
+  barcodesBySize: {},
+  imageUrls: [],
+  imagePositions: []
+});
 const blankProduct = {
   name: '',
+  brand: '',
+  colorway: '',
   category: 'shoes',
   sku: '',
   size: '',
   sizes: [],
   openingStockBySize: {},
+  colorways: [blankColorway()],
+  openingStockBranchId: '',
   barcode: '',
   imageUrl: '',
+  imageUrls: [],
+  imagePositions: [],
   price: '',
   cost: '',
   openingStock: '',
@@ -99,11 +114,12 @@ export default function AdminView() {
   const { user, loading, signOut, sessionExpiring } = useSession();
   const admin = useAdmin();
   const [product, setProduct] = useState(blankProduct);
+  const [activeColorwayId, setActiveColorwayId] = useState(blankProduct.colorways[0].id);
   const [editingProductId, setEditingProductId] = useState(null);
   const [productScanStatus, setProductScanStatus] = useState('');
   const [productScanError, setProductScanError] = useState(false);
   const barcodeInputRef = useRef(null);
-  const [customSize, setCustomSize] = useState('');
+  const [customSizeByColorway, setCustomSizeByColorway] = useState({});
   const [category, setCategory] = useState(blankCategory);
   const [customer, setCustomer] = useState(blankCustomer);
   const [editingCustomerId, setEditingCustomerId] = useState(null);
@@ -111,6 +127,7 @@ export default function AdminView() {
   const [editingUserId, setEditingUserId] = useState(null);
   const [branch, setBranch] = useState(blankBranch);
   const [stockAdjustment, setStockAdjustment] = useState(blankStock);
+  const [stockItemSearch, setStockItemSearch] = useState('');
   const [shopForm, setShopForm] = useState({
     companyName: '',
     whatsappNumber: '',
@@ -121,10 +138,8 @@ export default function AdminView() {
   });
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
-  const [search, setSearch] = useState('');
   const [productSearchInput, setProductSearchInput] = useState('');
   const [productSearch, setProductSearch] = useState('');
-  const [orderQuery, setOrderQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderDetail, setOrderDetail] = useState(null);
   const [orderDetailLoading, setOrderDetailLoading] = useState(false);
@@ -136,6 +151,7 @@ export default function AdminView() {
   const [receiptData, setReceiptData] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [productFormError, setProductFormError] = useState('');
   const [insightDetail, setInsightDetail] = useState(null);
   const [insightDetailLoading, setInsightDetailLoading] = useState(false);
   const [insightDetailError, setInsightDetailError] = useState('');
@@ -143,10 +159,8 @@ export default function AdminView() {
 
   useEffect(() => {
     insightRequestRef.current += 1;
-    setSearch('');
     setProductSearchInput('');
     setProductSearch('');
-    setOrderQuery('');
     setOrderStatusFilter('all');
     setOrderDetail(null);
     setOrderDetailError('');
@@ -197,19 +211,26 @@ export default function AdminView() {
 
   const fillProductForm = (item, mode, message) => {
     setEditingProductId(mode === 'edit' ? item.id : null);
+    setActiveColorwayId(null);
+    setProductFormError('');
     setProduct({
       ...blankProduct,
       sku: item.sku || '',
       name: item.name || '',
+      brand: item.brand || '',
+      colorway: item.colorway || '',
       category: item.category || 'other',
       size: item.size || '',
       barcode: item.barcode || '',
       price: item.price == null ? '' : String(item.price),
       cost: item.cost == null ? '' : String(item.cost),
       imageUrl: item.image_url ?? item.imageUrl ?? '',
-      sizes: []
+      imageUrls: Array.isArray(item.image_urls) ? item.image_urls : (() => { try { return JSON.parse(item.image_urls || '[]'); } catch { return item.image_url ? [item.image_url] : []; } })(),
+      imagePositions: Array.isArray(item.image_positions) ? item.image_positions : (() => { try { return JSON.parse(item.image_positions || '[]'); } catch { return []; } })(),
+      sizes: [],
+      colorways: [],
+      openingStockBranchId: ''
     });
-    setCustomSize('');
     setImageError('');
     setProductScanError(false);
     setProductScanStatus(message);
@@ -224,7 +245,7 @@ export default function AdminView() {
     try {
       const found = await apiGet(`/lookup?code=${encodeURIComponent(code)}`);
       if (found?.id) {
-        fillProductForm(found, 'edit', `Found ${displayProductName(found.name, found.size)} (${found.sku}). The form is now in edit mode.`);
+        fillProductForm(found, 'edit', `Found ${displayProductName(found.name, found.size, found.colorway, found.brand)} (${found.sku}). The form is now in edit mode.`);
         return;
       }
     } catch (failure) {
@@ -298,34 +319,31 @@ export default function AdminView() {
   const resolveCategoryLabel = (id) => categories.find((item) => item.id === id)?.name
     ?? fallbackCategoryLabel(id);
 
-  const q = search.trim().toLowerCase();
-  const match = (...values) => !q || values.some((value) => String(value ?? '').toLowerCase().includes(q));
   const productQuery = productSearch.trim().toLowerCase();
   const filteredProducts = admin.products.filter((row) => (
-    !productQuery || [row.name, row.sku, row.barcode, row.category, row.size, resolveCategoryLabel(row.category)]
+    !productQuery || [row.name, row.brand, row.colorway, row.sku, row.barcode, row.category, row.size, resolveCategoryLabel(row.category)]
       .some((value) => String(value ?? '').toLowerCase().includes(productQuery))
   ));
-  const filteredCategories = categories.filter((row) => match(row.name, row.sizeLabel, ...(row.sizes || [])));
   const filteredStock = admin.stock.filter((row) => (
-    (!stockBranchId || String(row.branch_id) === stockBranchId) &&
-    match(row.branch_name, row.sku, row.product_name, row.size)
+    !stockBranchId || String(row.branch_id) === stockBranchId
+  ));
+  const stockProductQuery = stockItemSearch.trim().toLowerCase();
+  const stockProductOptions = admin.products.filter((item) => (
+    !stockProductQuery || [item.sku, item.name, item.brand, item.colorway, item.size]
+      .some((value) => String(value || '').toLowerCase().includes(stockProductQuery))
   ));
   // DataTable needs a stable id per row; stock is keyed by branch + product.
   const stockRows = filteredStock.map((row) => ({ ...row, id: `${row.branch_id}:${row.product_id}` }));
-  const filteredCustomers = admin.customers.filter((row) => match(row.name, row.phone, row.email, row.tags));
-  const filteredSales = admin.sales.filter((row) => match(row.receipt_no, row.branch_name, row.cashier_name, row.payment_method, row.transaction_ref));
-  const filteredUsers = admin.users.filter((row) => match(row.name, row.username, row.role, admin.branches.find((b) => b.id === row.branch_id)?.name));
-  const filteredBranches = admin.branches.filter((row) => match(row.name, row.code));
-  const filteredOutbox = admin.outbox.filter((row) => match(row.event_type, row.status, row.payload));
-  const filteredAudit = admin.audit.filter((row) => match(row.action, row.entity, row.actor_name, row.details));
-  const orderQ = orderQuery.trim().toLowerCase();
+  const filteredCustomers = admin.customers;
+  const filteredSales = admin.sales;
+  const filteredUsers = admin.users;
+  const filteredBranches = admin.branches;
+  const filteredOutbox = admin.outbox;
+  const filteredAudit = admin.audit;
   const filteredOnlineOrders = admin.onlineOrders.filter((row) => {
     const statusMatches = orderStatusFilter === 'all'
       || (orderStatusFilter === 'needs_action' ? row.needsAction : row.status === orderStatusFilter);
-    if (!statusMatches) return false;
-    if (!orderQ) return true;
-    return [row.reference, row.customer_name, row.customer_phone, row.customer_email, row.receipt_no, row.delivery_option]
-      .some((value) => String(value ?? '').toLowerCase().includes(orderQ));
+    return statusMatches;
   });
   const needsActionCount = admin.onlineOrders.filter((row) => row.needsAction).length;
   const analyticsByName = (name) => admin.analytics?.totals?.find((row) => row.eventName === name)?.events || 0;
@@ -363,34 +381,57 @@ export default function AdminView() {
     }
   };
 
-  const toggleSize = (size) => {
-    setProduct((current) => {
-      const sizes = current.sizes.includes(size)
-        ? current.sizes.filter((value) => value !== size)
-        : [...current.sizes, size];
-      const openingStockBySize = { ...current.openingStockBySize };
-      if (!current.sizes.includes(size) && openingStockBySize[size] === undefined) {
-        openingStockBySize[size] = '0';
-      }
-      return { ...current, sizes, openingStockBySize };
-    });
+  const updateColorway = (id, patch) => {
+    setProductFormError('');
+    setProduct((current) => ({
+      ...current,
+      colorways: current.colorways.map((item) => item.id === id ? { ...item, ...patch } : item)
+    }));
   };
 
-  const addCustomSize = () => {
-    const size = customSize.trim();
+  const openColorway = (id, scrollToPanel = false) => {
+    setActiveColorwayId(id);
+    if (!scrollToPanel) return;
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      document.getElementById(`product-colorway-panel-${id}`)?.scrollIntoView({ behavior, block: 'nearest' });
+    }));
+  };
+
+  const toggleColorwaySize = (id, size) => {
+    setProductFormError('');
+    setProduct((current) => ({
+      ...current,
+      colorways: current.colorways.map((item) => {
+        if (item.id !== id) return item;
+        const selected = item.sizes.includes(size);
+        return {
+          ...item,
+          sizes: selected ? item.sizes.filter((value) => value !== size) : [...item.sizes, size],
+          openingStockBySize: selected
+            ? item.openingStockBySize
+            : { ...item.openingStockBySize, [size]: item.openingStockBySize[size] ?? '0' },
+          barcodesBySize: selected
+            ? item.barcodesBySize
+            : { ...item.barcodesBySize, [size]: item.barcodesBySize[size] ?? '' }
+        };
+      })
+    }));
+  };
+
+  const addColorwaySize = (id) => {
+    const size = String(customSizeByColorway[id] || '').trim();
     if (!size) return;
-    setProduct((current) => {
-      if (current.sizes.includes(size)) return current;
-      return {
-        ...current,
-        sizes: [...current.sizes, size],
-        openingStockBySize: {
-          ...current.openingStockBySize,
-          [size]: current.openingStockBySize[size] ?? '0'
-        }
-      };
-    });
-    setCustomSize('');
+    setProduct((current) => ({
+      ...current,
+      colorways: current.colorways.map((item) => item.id !== id || item.sizes.includes(size) ? item : {
+        ...item,
+        sizes: [...item.sizes, size],
+        openingStockBySize: { ...item.openingStockBySize, [size]: item.openingStockBySize[size] ?? '0' },
+        barcodesBySize: { ...item.barcodesBySize, [size]: item.barcodesBySize[size] ?? '' }
+      })
+    }));
+    setCustomSizeByColorway((current) => ({ ...current, [id]: '' }));
   };
 
   const downloadCustomers = async () => {
@@ -455,7 +496,7 @@ export default function AdminView() {
     </div>
   );
 
-  const stockLabel = (row) => `${displayProductName(row.product_name, row.size)} at ${row.branch_name}`;
+  const stockLabel = (row) => `${displayProductName(row.product_name, row.size, row.colorway, row.brand)} at ${row.branch_name}`;
 
   const stockActions = (row, helpers) => helpers.editing ? (
     <div className="stock-actions">
@@ -537,16 +578,6 @@ export default function AdminView() {
             <p className="eyebrow">Management</p>
             <h1>Admin</h1>
           </div>
-          {admin.tab !== 'Products' && (
-            <div className="page-search">
-              <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={`Search ${admin.tab.toLowerCase()}...`}
-                aria-label={`Search ${admin.tab}`}
-              />
-            </div>
-          )}
         </div>
         <nav className="tabs" aria-label="Admin sections">
           {adminTabs.map((tab) => (
@@ -589,7 +620,7 @@ export default function AdminView() {
               columns={[
                 { key: 'branch', label: 'Branch', render: (row) => row.branch_name },
                 { key: 'sku', label: 'Code', render: (row) => row.sku },
-                { key: 'name', label: 'Item', render: (row) => displayProductName(row.name, row.size) },
+                { key: 'name', label: 'Item', render: (row) => displayProductName(row.name, row.size, row.colorway, row.brand) },
                 { key: 'qty', label: 'On hand', render: (row) => row.qty }
               ]}
               rows={admin.lowStock}
@@ -602,14 +633,16 @@ export default function AdminView() {
       {admin.tab === 'Products' && (
         <div className="stack">
           <Card
-            title={editingProductId ? 'Edit product' : 'Add product'}
+            title={editingProductId ? 'Edit product variant' : 'Create sneaker style'}
             subtitle={editingProductId
-              ? 'Prefilled from a scan. Change any detail and save; the item code stays the same here.'
-              : 'Scan the manufacturer barcode on the box to fill the form, or type the details below.'}
+              ? 'Model name and brand changes apply to all its colours and sizes. Colourway and gallery edits apply across that colour’s sizes.'
+              : 'Enter the model once, then add each colourway with its own photos, available sizes, barcodes, and opening stock. Reuse its style code later to add missing colours or sizes; existing variants and quantities stay unchanged.'}
             actions={editingProductId ? (
               <Button variant="ghost" onClick={() => {
                 setEditingProductId(null);
                 setProduct(blankProduct);
+                setActiveColorwayId(blankProduct.colorways[0].id);
+                setProductFormError('');
                 setProductScanStatus('');
                 setProductScanError(false);
               }}>
@@ -619,40 +652,58 @@ export default function AdminView() {
           >
             <form className="form-grid" onSubmit={async (event) => {
               event.preventDefault();
-              const payload = {
+              setProductFormError('');
+              if (!editingProductId) {
+                const incompleteColorway = product.colorways.find((item) => (
+                  !item.colorway.trim() || (selectedCategory.sizes.length > 0 && item.sizes.length === 0)
+                ));
+                if (incompleteColorway) {
+                  setActiveColorwayId(incompleteColorway.id);
+                  setProductFormError(selectedCategory.sizes.length > 0 && !incompleteColorway.sizes.length
+                    ? `Choose at least one ${selectedCategory.sizeLabel.toLowerCase()} for ${incompleteColorway.colorway || 'each colourway'}.`
+                    : 'Enter a name for every colourway before saving.');
+                  return;
+                }
+              }
+              const payload = editingProductId ? {
+                id: editingProductId,
                 name: product.name,
+                brand: product.brand,
+                colorway: product.colorway,
                 category: product.category,
+                size: product.size,
+                barcode: product.barcode,
+                imageUrl: product.imageUrl,
+                imageUrls: product.imageUrls,
+                imagePositions: product.imagePositions,
                 price: product.price,
                 cost: product.cost,
-                imageUrl: product.imageUrl
+                active: true
+              } : {
+                name: product.name,
+                brand: product.brand,
+                category: product.category,
+                baseSku: product.sku,
+                price: product.price,
+                cost: product.cost,
+                openingStockBranchId: product.openingStockBranchId,
+                colorways: product.colorways.map(({ colorway, sizes, openingStockBySize, barcodesBySize, imageUrls, imagePositions }) => ({
+                  colorway,
+                  sizes,
+                  openingStockBySize,
+                  barcodesBySize,
+                  imageUrls,
+                  imagePositions
+                }))
               };
-              if (product.sizes.length > 0) {
-                payload.baseSku = product.sku;
-                payload.sizes = product.sizes;
-                payload.openingStockBySize = product.openingStockBySize;
-              } else {
-                payload.sku = product.sku;
-                payload.size = product.size;
-                payload.barcode = product.barcode;
-                payload.openingStock = product.openingStock;
-              }
               const saved = editingProductId
-                ? await admin.updateProduct({
-                  id: editingProductId,
-                  name: product.name,
-                  category: product.category,
-                  size: product.size,
-                  barcode: product.barcode,
-                  imageUrl: product.imageUrl,
-                  price: product.price,
-                  cost: product.cost,
-                  active: true
-                })
+                ? await admin.updateProduct(payload)
                 : await admin.createProduct(payload);
               if (saved) {
                 setProduct(blankProduct);
+                setActiveColorwayId(blankProduct.colorways[0].id);
+                setProductFormError('');
                 setEditingProductId(null);
-                setCustomSize('');
                 setImageError('');
                 setProductScanStatus('');
                 setProductScanError(false);
@@ -665,20 +716,23 @@ export default function AdminView() {
                 </div>
               )}
               <Field label="Category">
-                <Select value={product.category} onChange={(event) => setProduct((current) => ({
+                <Select value={product.category} disabled={Boolean(editingProductId)} onChange={(event) => setProduct((current) => ({
                   ...current,
                   category: event.target.value,
                   sizes: [],
                   size: '',
-                  openingStockBySize: {}
+                  openingStockBySize: {},
+                  colorways: current.colorways.map((item) => ({ ...item, sizes: [], openingStockBySize: {}, barcodesBySize: {} }))
                 }))}>
                   {categories.map((item) => (
                     <option key={item.id} value={item.id}>{item.name}</option>
                   ))}
                 </Select>
               </Field>
-              <Field label="Product name"><Input value={product.name} onChange={(event) => setProduct({ ...product, name: event.target.value })} required /></Field>
-              <Field label={product.sizes.length > 0 ? 'Style code' : 'Item code'} hint={editingProductId ? 'Kept unchanged when editing a scanned item' : product.sizes.length > 0 ? 'Each size becomes CODE-SIZE' : 'Unique code used at the till'}>
+              <Field label="Product name" hint={editingProductId ? 'Updates every colour and size in this style.' : undefined}><Input value={product.name} onChange={(event) => setProduct({ ...product, name: event.target.value })} required /></Field>
+              <Field label="Brand (optional)" hint={editingProductId ? 'Updates every colour and size in this style.' : 'Examples: Nike, adidas, New Balance.'}><Input value={product.brand} onChange={(event) => setProduct({ ...product, brand: event.target.value })} maxLength={80} placeholder="e.g. Nike" /></Field>
+              {editingProductId && <Field label="Colorway" hint="Renaming this colourway updates all of its sizes."><Input value={product.colorway} onChange={(event) => setProduct({ ...product, colorway: event.target.value })} maxLength={100} /></Field>}
+              <Field label={editingProductId ? 'Item code' : 'Style code'} hint={editingProductId ? 'Kept unchanged to protect sales history' : 'Each variant gets a unique code such as CODE-BLACK-42'}>
                 <Input
                   value={product.sku}
                   disabled={Boolean(editingProductId)}
@@ -686,24 +740,21 @@ export default function AdminView() {
                   required
                 />
               </Field>
-              <Field
+              {editingProductId && <Field
                 label="Barcode (optional)"
-                hint={product.sizes.length > 0
-                  ? 'Multi-size styles: assign a barcode per size in the table below.'
-                  : 'Manufacturer barcode (EAN/UPC). Scan it or type it.'}
+                hint="Manufacturer barcode for this size and colour. Scan it or type it."
               >
                 <div className="row">
                   <Input
                     ref={barcodeInputRef}
                     value={product.barcode}
-                    disabled={product.sizes.length > 0}
                     onChange={(event) => setProduct((current) => ({ ...current, barcode: event.target.value }))}
                     placeholder="e.g. 6001234567890"
                   />
                   <Button
                     type="button"
                     variant="secondary"
-                    disabled={product.sizes.length > 0 || !product.barcode.trim()}
+                    disabled={!product.barcode.trim()}
                     onClick={() => applyProductScan(product.barcode)}
                     title="Look up this code and fill the form"
                   >
@@ -712,7 +763,6 @@ export default function AdminView() {
                   <Button
                     type="button"
                     variant="secondary"
-                    disabled={product.sizes.length > 0}
                     onClick={() => setScanTarget({
                       title: 'Scan barcode',
                       hint: 'Scan the manufacturer barcode on the box. Existing items open in edit mode; a new barcode fills the barcode field.',
@@ -722,87 +772,129 @@ export default function AdminView() {
                     <Icon name="scan" size={15} /> Scan
                   </Button>
                 </div>
-              </Field>
-              <Field label="Product photo" hint="Optional. Storage is inline unless an S3 bucket is configured.">
+              </Field>}
+              {editingProductId && <Field label="Colourway gallery" hint="Recommended: 1200 × 1500 px (4:5 portrait) so the shoe fills the storefront card. Use the first photo as the main image, then add detail angles.">
                 <ImagePicker
-                  value={product.imageUrl}
-                  onChange={(imageUrl) => setProduct((current) => ({ ...current, imageUrl }))}
+                  multiple
+                  value={product.imageUrls}
+                  onChange={(imageUrls) => setProduct((current) => ({ ...current, imageUrls, imageUrl: imageUrls[0] || '' }))}
+                  positions={product.imagePositions}
+                  onPositionsChange={(imagePositions) => setProduct((current) => ({ ...current, imagePositions }))}
                   onError={setImageError}
                 />
-              </Field>
+              </Field>}
               {imageError && <div className="alert alert-error" role="alert">{imageError}</div>}
+              {productFormError && <div className="alert alert-error" role="alert">{productFormError}</div>}
               <Field label="Price (GH₵)"><Input type="number" min="0" step="0.01" value={product.price} onChange={(event) => setProduct({ ...product, price: event.target.value })} required /></Field>
               <Field label="Cost (GH₵)"><Input type="number" min="0" step="0.01" value={product.cost} onChange={(event) => setProduct({ ...product, cost: event.target.value })} /></Field>
-              {selectedCategory.sizes.length > 0 && !editingProductId ? (
-                <Field label={selectedCategory.sizeLabel} hint="Choose the sizes you stock. Set the opening quantity for each size below.">
-                  <div className="stack">
-                    <div className="size-picker">
-                      {selectedCategory.sizes.map((size) => (
-                        <button
-                          key={size}
-                          type="button"
-                          className={product.sizes.includes(size) ? 'size-chip active' : 'size-chip'}
-                          onClick={() => toggleSize(size)}
-                        >
-                          {size}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="row">
-                      <Input value={customSize} onChange={(event) => setCustomSize(event.target.value)} placeholder="Custom size" />
-                      <Button type="button" variant="secondary" onClick={addCustomSize}>Add size</Button>
-                    </div>
-                    {product.sizes.length > 0 && <small className="muted">Selected: {product.sizes.join(', ')}</small>}
-                  </div>
-                </Field>
-              ) : (
-                <Field label="Size (optional)" hint="Leave blank for items with no size">
-                  <Input value={product.size} onChange={(event) => setProduct({ ...product, size: event.target.value })} placeholder="e.g. Free size" />
+              {!editingProductId && (
+                <Field label="Opening stock branch" hint="Starting quantities are recorded only at this branch. Leave blank when you will receive stock later.">
+                  <Select value={product.openingStockBranchId} onChange={(event) => setProduct((current) => ({ ...current, openingStockBranchId: event.target.value }))}>
+                    <option value="">No opening stock yet</option>
+                    {admin.branches.filter((item) => Number(item.active) === 1).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </Select>
                 </Field>
               )}
-
-              {!editingProductId && (
-                product.sizes.length > 0 ? (
-                  <div className="field">
-                    <span className="field-label">Opening stock by size</span>
-                    <div className="opening-stock-size-grid">
-                      {product.sizes.map((size) => (
-                        <label className="opening-stock-size-row" key={size}>
-                          <span>{size}</span>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={product.openingStockBySize[size] ?? '0'}
-                            onChange={(event) => setProduct((current) => ({
-                              ...current,
-                              openingStockBySize: {
-                                ...current.openingStockBySize,
-                                [size]: event.target.value
-                              }
-                            }))}
-                            aria-label={`Opening stock for ${selectedCategory.sizeLabel} ${size}`}
-                          />
-                        </label>
-                      ))}
+              {editingProductId ? (
+                <Field label="Size (optional)" hint="Leave blank for items with no size">
+                  <Input value={product.size} disabled onChange={(event) => setProduct({ ...product, size: event.target.value })} placeholder="e.g. Free size" />
+                </Field>
+              ) : (
+                <div className="field product-colorways-field">
+                  <div className="product-colorways-heading">
+                    <div>
+                      <span className="field-label">Colourways and variants</span>
+                      <span className="field-hint">Add each colour once, then choose its available sizes. Customers see the style with these colour and size options together.</span>
                     </div>
-                    <span className="field-hint">Enter whole units for each size. Opening stock is added to every active branch.</span>
+                    <Button type="button" variant="secondary" disabled={product.colorways.length >= 12} onClick={() => {
+                      const next = blankColorway();
+                      setProductFormError('');
+                      setProduct((current) => ({ ...current, colorways: [...current.colorways, next] }));
+                      openColorway(next.id, true);
+                    }}>Add colourway</Button>
                   </div>
-                ) : (
-                  <Field label="Opening stock" hint="For single-size or no-size items. Added to every active branch.">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={product.openingStock}
-                      onChange={(event) => setProduct({ ...product, openingStock: event.target.value })}
-                    />
-                  </Field>
-                )
+                  <div className="product-colorways-list">
+                    {product.colorways.map((item, index) => {
+                      const itemSizes = selectedCategory.sizes.length ? item.sizes : [null];
+                      const isOpen = activeColorwayId === item.id;
+                      const stockSizes = itemSizes.map((size) => size || '__standard');
+                      const openingUnits = stockSizes.reduce((total, size) => total + (Number(item.openingStockBySize[size]) || 0), 0);
+                      return (
+                        <section className="product-colorway-card" key={item.id}>
+                          <button
+                            className="product-colorway-toggle"
+                            type="button"
+                            aria-expanded={isOpen}
+                            aria-controls={`product-colorway-panel-${item.id}`}
+                            onClick={() => setActiveColorwayId(isOpen ? null : item.id)}
+                          >
+                            <span className="product-colorway-thumb">
+                              {item.imageUrls[0]
+                                ? <img src={item.imageUrls[0]} alt="" style={{ objectPosition: `${item.imagePositions[0]?.x ?? 50}% ${item.imagePositions[0]?.y ?? 50}%` }} />
+                                : <Icon name="box" size={19} />}
+                            </span>
+                            <span className="product-colorway-summary">
+                              <strong>{item.colorway.trim() || `Colourway ${index + 1}`}</strong>
+                              <small>{item.sizes.length ? `${item.sizes.length} ${item.sizes.length === 1 ? 'size' : 'sizes'}` : selectedCategory.sizes.length ? 'No sizes selected' : 'Standard size'} · {item.imageUrls.length} {item.imageUrls.length === 1 ? 'photo' : 'photos'} · {openingUnits} opening units</small>
+                            </span>
+                            <span className="product-colorway-edit-label">{isOpen ? 'Close' : 'Edit'}</span>
+                            <Icon name="chevronDown" size={18} className={isOpen ? 'is-expanded' : ''} />
+                          </button>
+                          {isOpen && <div className="product-colorway-panel" id={`product-colorway-panel-${item.id}`}>
+                            <div className="product-colorway-panel-head">
+                              <span>Colour and variant details</span>
+                              {product.colorways.length > 1 && <Button type="button" variant="ghost" onClick={() => {
+                                const next = product.colorways.filter((entry) => entry.id !== item.id);
+                                setProductFormError('');
+                                setProduct((current) => ({ ...current, colorways: current.colorways.filter((entry) => entry.id !== item.id) }));
+                                if (activeColorwayId === item.id) setActiveColorwayId(next[0]?.id || null);
+                              }}>Remove colourway</Button>}
+                            </div>
+                            <Field label="Colourway name" hint="Use a shopper-friendly name such as White/Black or Sail Brown.">
+                              <Input value={item.colorway} maxLength={100} placeholder="e.g. White / Black" required onChange={(event) => updateColorway(item.id, { colorway: event.target.value })} />
+                            </Field>
+                            {selectedCategory.sizes.length > 0 && <div className="field">
+                              <span className="field-label">Available {selectedCategory.sizeLabel.toLowerCase()}s</span>
+                              <div className="size-picker">
+                                {selectedCategory.sizes.map((size) => <button key={size} type="button" className={item.sizes.includes(size) ? 'size-chip active' : 'size-chip'} onClick={() => toggleColorwaySize(item.id, size)}>{size}</button>)}
+                              </div>
+                              <div className="row">
+                                <Input value={customSizeByColorway[item.id] || ''} onChange={(event) => setCustomSizeByColorway((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Custom size" />
+                                <Button type="button" variant="secondary" onClick={() => addColorwaySize(item.id)}>Add size</Button>
+                              </div>
+                              <span className="field-hint">Select sizes sold in this colourway.</span>
+                            </div>}
+                            <Field label="Colourway photos" hint="Recommended: 1200 × 1500 px (4:5 portrait). The same gallery is used for all sizes of this colour.">
+                              <ImagePicker
+                                multiple
+                                value={item.imageUrls}
+                                positions={item.imagePositions}
+                                onChange={(imageUrls) => updateColorway(item.id, { imageUrls })}
+                                onPositionsChange={(imagePositions) => updateColorway(item.id, { imagePositions })}
+                                onError={setImageError}
+                              />
+                            </Field>
+                            {itemSizes.length > 0 ? <div className="product-variant-grid" role="group" aria-label={`Size, barcode, and opening stock for colourway ${index + 1}`}>
+                              <span>{selectedCategory.sizes.length ? selectedCategory.sizeLabel : 'Variant'}</span><span>Barcode (optional)</span><span>Opening qty</span>
+                              {itemSizes.map((size) => {
+                                const sizeKey = size || '__standard';
+                                return <div className="product-variant-row" key={sizeKey}>
+                                  <strong>{size || 'Standard'}</strong>
+                                  <Input value={item.barcodesBySize[sizeKey] || ''} onChange={(event) => updateColorway(item.id, { barcodesBySize: { ...item.barcodesBySize, [sizeKey]: event.target.value } })} placeholder="Scan/type barcode" aria-label={`Barcode for ${item.colorway || 'colourway'} ${size || 'standard'}`} />
+                                  <Input type="number" min="0" step="1" value={item.openingStockBySize[sizeKey] ?? '0'} onChange={(event) => updateColorway(item.id, { openingStockBySize: { ...item.openingStockBySize, [sizeKey]: event.target.value } })} aria-label={`Opening quantity for ${item.colorway || 'colourway'} ${size || 'standard'}`} />
+                                </div>;
+                              })}
+                            </div> : <small className="field-hint">Choose at least one size to create this colourway.</small>}
+                          </div>}
+                        </section>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
 
               <div className="row">
-                <Button type="submit">{editingProductId ? 'Save changes' : 'Save product'}</Button>
+                <Button type="submit" disabled={admin.loading}>{admin.loading ? 'Saving…' : editingProductId ? 'Save changes' : 'Save style and variants'}</Button>
               </div>
             </form>
           </Card>
@@ -853,13 +945,13 @@ export default function AdminView() {
                   }}>{row.active ? 'Deactivate' : 'Activate'}</Button>
                 )) }
               ]}
-              rows={filteredCategories}
-              empty={q ? 'No categories match your search.' : 'No categories yet.'}
+              rows={categories}
+              empty="No categories yet."
             />
           </Card>
           <Card
-            title="Products"
-            subtitle="Use Edit to change a product right in the table. Codes stay fixed to protect sales history. Label prints a barcode shelf tag from the box."
+            title="Sellable variants"
+            subtitle={`${filteredProducts.length} variant${filteredProducts.length === 1 ? '' : 's'} shown. Each row is one colour and size with its own code, barcode, price, and stock. Use Details to manage model and shared colourway information.`}
             actions={<Button variant="secondary" onClick={() => setShowLabelSheet(true)}>Print label sheet</Button>}
           >
             <form
@@ -874,36 +966,36 @@ export default function AdminView() {
                 type="search"
                 value={productSearchInput}
                 onChange={(event) => setProductSearchInput(event.target.value)}
-                placeholder="Search by name, code, or size"
+                placeholder="Search by name, brand, colorway, code, or size"
                 aria-label="Search products"
               />
               <Button type="submit" variant="secondary">Search</Button>
             </form>
             <DataTable
+              searchable={false}
               sortable
               onSaveEdit={(row, draft) => admin.updateProduct({
                 id: row.id,
-                name: draft.name,
-                category: draft.category,
-                size: draft.size,
+                name: row.name,
+                brand: row.brand,
+                colorway: row.colorway,
+                category: row.category,
+                size: row.size,
                 barcode: draft.barcode,
-                imageUrl: draft.image_url,
                 price: draft.price,
                 cost: draft.cost,
                 active: row.active
               })}
               columns={[
                 { key: 'sku', label: 'Code', render: (row) => row.sku },
-                { key: 'image_url', label: 'Photo', editable: true,
-                  editValue: (row) => row.image_url || '',
-                  editRender: (value, onChange) => (
-                    <ImagePicker compact value={value || ''} onChange={onChange} onError={setImageError} />
-                  ),
+                { key: 'image_url', label: 'Photo',
                   render: (row) => row.image_url
                     ? <img className="table-thumb" src={row.image_url} alt="" loading="lazy" />
                     : <span className="muted">-</span> },
-                { key: 'name', label: 'Name', editable: true, render: (row) => row.name },
-                { key: 'size', label: 'Size', editable: true, editValue: (row) => row.size || '', render: (row) => row.size || '-' },
+                { key: 'name', label: 'Name', render: (row) => row.name },
+                { key: 'brand', label: 'Brand', render: (row) => row.brand || '-' },
+                { key: 'colorway', label: 'Colorway', render: (row) => row.colorway || '-' },
+                { key: 'size', label: 'Size', render: (row) => row.size || '-' },
                 { key: 'barcode', label: 'Barcode', editable: true,
                   editValue: (row) => row.barcode || '',
                   editRender: (value, onChange) => (
@@ -913,22 +1005,16 @@ export default function AdminView() {
                     </div>
                   ),
                   render: (row) => row.barcode || '-' },
-                { key: 'category', label: 'Category', editable: true,
-                  editValue: (row) => row.category || 'other',
-                  editRender: (value, onChange) => (
-                    <Select value={value} onChange={(event) => onChange(event.target.value)} aria-label="Edit category">
-                      {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </Select>
-                  ),
-                  render: (row) => resolveCategoryLabel(row.category) },
+                { key: 'category', label: 'Category', render: (row) => resolveCategoryLabel(row.category) },
                 { key: 'price', label: 'Price', editable: true, editType: 'number', editValue: (row) => String(row.price ?? ''), render: (row) => money(row.price) },
                 { key: 'cost', label: 'Cost', editable: true, editType: 'number', editValue: (row) => String(row.cost ?? ''), render: (row) => row.cost != null ? money(row.cost) : '-' },
                 { key: 'status', label: 'Status', render: (row) => row.active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge> },
                 { key: 'action', label: '', render: (row, helpers) => inlineActions(row, helpers, (
                   <>
                     <Button variant="ghost" onClick={() => setLabelProduct(row)}>Label</Button>
+                    <Button variant="ghost" onClick={() => fillProductForm(row, 'edit', `Editing ${displayProductName(row.name, row.size, row.colorway, row.brand)}.`)}>Details</Button>
                     <Button variant="ghost" onClick={() => {
-                      if (row.active && !window.confirm(`Deactivate ${displayProductName(row.name, row.size)}?`)) return;
+                      if (row.active && !window.confirm(`Deactivate ${displayProductName(row.name, row.size, row.colorway, row.brand)}?`)) return;
                       admin.updateProduct({
                         id: row.id,
                         name: row.name,
@@ -954,7 +1040,7 @@ export default function AdminView() {
           <Card title="Adjust stock" subtitle="Positive for a delivery or stock count; negative for a write-off.">
             <form className="form-grid" onSubmit={(event) => {
               event.preventDefault();
-              create(admin.adjustStock, stockAdjustment, () => setStockAdjustment(blankStock));
+              create(admin.adjustStock, stockAdjustment, () => { setStockAdjustment(blankStock); setStockItemSearch(''); });
             }}>
               <Field label="Branch">
                 <Select value={stockAdjustment.branchId} onChange={(event) => setStockAdjustment({ ...stockAdjustment, branchId: event.target.value })} required>
@@ -962,10 +1048,19 @@ export default function AdminView() {
                   {admin.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </Select>
               </Field>
+              <Field label="Find item" hint="Search by model, brand, colourway, size, or item code.">
+                <Input
+                  type="search"
+                  value={stockItemSearch}
+                  onChange={(event) => setStockItemSearch(event.target.value)}
+                  placeholder="e.g. Jordan black 42 or AJ1-BLK-42"
+                  aria-label="Search stock items"
+                />
+              </Field>
               <Field label="Item">
                 <Select value={stockAdjustment.sku} onChange={(event) => setStockAdjustment({ ...stockAdjustment, sku: event.target.value })} required>
-                  <option value="">Select item</option>
-                  {admin.products.map((item) => <option key={item.id} value={item.sku}>{displayProductName(item.name, item.size)} ({item.sku})</option>)}
+                  <option value="">{stockProductOptions.length ? 'Select item' : 'No matching items'}</option>
+                  {stockProductOptions.map((item) => <option key={item.id} value={item.sku}>{displayProductName(item.name, item.size, item.colorway, item.brand)} ({item.sku})</option>)}
                 </Select>
               </Field>
               <Field label="Change" hint="For example 12 or -3">
@@ -1004,7 +1099,7 @@ export default function AdminView() {
                   <span className="cell-with-icon"><Icon name="store" size={15} />{row.branch_name}</span>
                 ) },
                 { key: 'sku', label: 'Code', render: (row) => <code className="code-chip">{row.sku}</code> },
-                { key: 'name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size) },
+                { key: 'name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size, row.colorway, row.brand) },
                 {
                   key: 'qty',
                   label: 'On hand',
@@ -1054,7 +1149,7 @@ export default function AdminView() {
               ]}
               rows={stockRows}
               onSaveEdit={saveStockQty}
-              empty={q || stockBranchId ? 'No stock records match your filters.' : 'No stock records yet.'}
+              empty={stockBranchId ? 'No stock records match your filters.' : 'No stock records yet.'}
             />
           </Card>
         </div>
@@ -1153,7 +1248,7 @@ export default function AdminView() {
                 )) }
               ]}
               rows={filteredCustomers}
-              empty={q ? 'No customers match your search.' : 'No customers yet.'}
+              empty="No customers yet."
             />
           </Card>
         </div>
@@ -1181,7 +1276,7 @@ export default function AdminView() {
               { key: 'total', label: 'Total', render: (row) => money(row.total) }
             ]}
             rows={filteredSales}
-            empty={q ? 'No sales match your search.' : 'No sales recorded.'}
+            empty="No sales recorded."
           />
         </Card>
       )}
@@ -1193,13 +1288,6 @@ export default function AdminView() {
             subtitle="Orders paid through Paystack appear here. When payment succeeds, stock is reduced and a receipt is created automatically. If stock changed after payment, retry fulfilment so the sale is recorded."
             actions={(
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <Input
-                  value={orderQuery}
-                  onChange={(event) => setOrderQuery(event.target.value)}
-                  placeholder="Search reference, name or phone"
-                  aria-label="Search online orders"
-                  style={{ minWidth: 200 }}
-                />
                 <Select
                   value={orderStatusFilter}
                   onChange={(event) => setOrderStatusFilter(event.target.value)}
@@ -1250,7 +1338,7 @@ export default function AdminView() {
                 }
               ]}
               rows={filteredOnlineOrders}
-              empty={admin.onlineOrders.length ? 'No orders match this search or filter.' : 'No online orders yet.'}
+              empty={admin.onlineOrders.length ? 'No orders match this filter.' : 'No online orders yet.'}
             />
           </Card>
         </div>
@@ -1366,7 +1454,7 @@ export default function AdminView() {
                 )) }
               ]}
               rows={filteredUsers}
-              empty={q ? 'No staff match your search.' : 'No staff yet.'}
+              empty="No staff yet."
             />
           </Card>
         </div>
@@ -1410,7 +1498,7 @@ export default function AdminView() {
                 { key: 'action', label: '', render: (row, helpers) => inlineActions(row, helpers) }
               ]}
               rows={filteredBranches}
-              empty={q ? 'No branches match your search.' : 'No branches yet.'}
+              empty="No branches yet."
             />
           </Card>
         </div>
@@ -1429,7 +1517,7 @@ export default function AdminView() {
                 { key: 'created', label: 'Created', render: (row) => dateTime(row.created_at) }
               ]}
               rows={filteredOutbox}
-              empty={q ? 'No events match your search.' : 'No events yet.'}
+              empty="No events yet."
             />
           </Card>
           <Card title="Audit log">
@@ -1442,7 +1530,7 @@ export default function AdminView() {
                 { key: 'entity', label: 'Record', render: (row) => `${row.entity} #${row.entity_id}` }
               ]}
               rows={filteredAudit}
-              empty={q ? 'No audit entries match your search.' : 'No activity yet.'}
+              empty="No activity yet."
             />
           </Card>
         </div>
@@ -1692,7 +1780,7 @@ export default function AdminView() {
               </Field>
               <Field
                 label="Delivery options"
-                hint="Set a flat fee for fixed delivery zones, or choose Quote after confirmation when the fee will be communicated before dispatch. Pickup can stay at GHS 0."
+                hint="Set a fixed fee for delivery zones. If the fee depends on the address, choose Fee shared before delivery. Pickup can stay at GHS 0."
               >
                 <div className="delivery-options-editor">
                   {(shopForm.deliveryOptions || []).map((option, index) => (
@@ -1723,7 +1811,7 @@ export default function AdminView() {
                         aria-label={`Delivery option ${index + 1} fee type`}
                       >
                         <option value="flat">Flat fee</option>
-                        <option value="quote">Quote after confirmation</option>
+                        <option value="quote">Fee shared before delivery</option>
                       </Select>
                       <Input
                         type="number"
@@ -1767,7 +1855,7 @@ export default function AdminView() {
                       Add delivery option
                     </Button>
                   </div>
-                  <small className="muted">Quote after confirmation means the customer pays for items now, and Sneakwise confirms the delivery fee before dispatch.</small>
+                  <small className="muted">The customer pays for the items now. Share the delivery fee before the order is sent out.</small>
                 </div>
               </Field>
               <Field
@@ -1794,7 +1882,7 @@ export default function AdminView() {
                   <span>Accept online payments through Paystack</span>
                 </label>
               </Field>
-              <Field label="Storefront poster" hint="Optional hero image shown at the top of the public shop. Leave blank to use the default poster.">
+              <Field label="Storefront poster" hint="Recommended: 1920 × 800 px (12:5 landscape). Keep text and key subjects near the centre because the hero crops differently on phones. Leave blank to use the default poster.">
                 <ImagePicker
                   value={shopForm.posterImageUrl}
                   onChange={(imageUrl) => setShopForm((current) => ({ ...current, posterImageUrl: imageUrl }))}
@@ -1816,17 +1904,17 @@ export default function AdminView() {
               </div>
             ) : (
               <div className="alert alert-warn" role="status">
-                Paystack keys are not set. Add <code>PAYSTACK_SECRET_KEY</code> to the server environment,
-                then redeploy. Online checkout stays disabled until a key is present.
+                Paystack is not connected. Add <code>PAYSTACK_SECRET_KEY</code> to the server environment (Vercel Production for deployment),
+                then redeploy. Online checkout stays disabled until the server key is available.
               </div>
             )}
             <p className="muted">
-              Add this webhook URL in your Paystack dashboard:
+              Add this webhook URL in your Paystack dashboard and set its signing secret as <code>PAYSTACK_WEBHOOK_SIGNING_SECRET</code> in the server environment:
               <br />
               <code>{'<your-domain>'}/api/shop/paystack/webhook</code>
             </p>
             <p className="muted">
-              Optional: set <code>APP_URL</code> so the Paystack return page always points at the public domain.
+              Set <code>APP_URL</code> to your public site URL. This app uses Paystack's hosted checkout, so the server-side secret key is required; a public key is not used.
             </p>
             <div className="divider" />
             <div className="stack" style={{ gap: 6 }}>
@@ -1896,7 +1984,7 @@ export default function AdminView() {
               </div>
               <div><span>Fulfilment branch</span><strong>{orderDetail.branchName || '-'}</strong></div>
               <div><span>Delivery</span><strong>{formatDeliveryLabel(orderDetail.deliveryOption)}</strong></div>
-              <div><span>Delivery fee</span><strong>{orderDetail.deliveryFeeStatus === 'quoted' ? 'To be confirmed' : (Number(orderDetail.deliveryFee) > 0 ? money(orderDetail.deliveryFee) : 'Free')}</strong></div>
+              <div><span>Delivery fee</span><strong>{orderDetail.deliveryFeeStatus === 'quoted' ? 'Fee shared before delivery' : (Number(orderDetail.deliveryFee) > 0 ? money(orderDetail.deliveryFee) : 'Free')}</strong></div>
               <div><span>Address</span><strong>{orderDetail.deliveryAddress || 'Pickup / not provided'}</strong></div>
               <div><span>Payment</span><strong>{orderDetail.paymentChannel ? String(orderDetail.paymentChannel).replace(/_/g, ' ') : 'Paystack'}</strong></div>
               <div><span>Paystack reference</span><strong>{orderDetail.paymentReference || '-'}</strong></div>
@@ -1985,7 +2073,7 @@ export default function AdminView() {
               width={2}
               alt={`Barcode for ${labelProduct.sku}`}
             />
-            <strong>{displayProductName(labelProduct.name, labelProduct.size)}</strong>
+            <strong>{displayProductName(labelProduct.name, labelProduct.size, labelProduct.colorway, labelProduct.brand)}</strong>
             <span className="label-price">{money(labelProduct.price)}</span>
             <small>{labelProduct.sku}</small>
           </div>
@@ -2010,7 +2098,7 @@ export default function AdminView() {
               return (
                 <div className="label" key={row.id}>
                   <Barcode value={code?.value} format={code?.format} height={44} width={1.5} alt={`Barcode for ${row.sku}`} />
-                  <strong>{displayProductName(row.name, row.size)}</strong>
+                  <strong>{displayProductName(row.name, row.size, row.colorway, row.brand)}</strong>
                   <span className="label-price">{money(row.price)}</span>
                   <small>{row.sku}</small>
                 </div>

@@ -14,30 +14,46 @@ function stockLabel(product) {
   return product.units <= 3 ? `Only ${product.units} left` : 'Available';
 }
 
-export default function ProductDetailView({ productId }) {
+export default function ProductDetailView({ productId, initialDetail = null }) {
   const { addToCart, toggleWishlist, isWishlisted } = useStorefront();
-  const [detail, setDetail] = useState(null);
+  const [detail, setDetail] = useState(initialDetail);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState(Number(productId));
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [activeImage, setActiveImage] = useState(0);
   const opened = useRef('');
 
   useEffect(() => {
+    if (initialDetail?.product && Number(initialDetail.product.id) === Number(productId)) {
+      setDetail(initialDetail);
+      setError('');
+      setActiveImage(0);
+      const requestedSize = new URLSearchParams(window.location.search).get('size');
+      const requestedVariant = initialDetail.variants?.find((variant) => variant.size === requestedSize && variant.available)
+        || initialDetail.variants?.find((variant) => variant.size === requestedSize);
+      setSelectedId(requestedVariant?.id || initialDetail.product.id);
+      return undefined;
+    }
+
     let active = true;
     setDetail(null);
     setError('');
+    setActiveImage(0);
     apiGet(`/shop/product?id=${encodeURIComponent(productId)}`)
       .then((data) => {
         if (!active) return;
         setDetail(data);
-        setSelectedId(data.product?.id || Number(productId));
+        const requestedSize = new URLSearchParams(window.location.search).get('size');
+        const requestedVariant = data.variants?.find((variant) => variant.size === requestedSize && variant.available)
+          || data.variants?.find((variant) => variant.size === requestedSize);
+        setSelectedId(requestedVariant?.id || data.product?.id || Number(productId));
       })
       .catch((failure) => {
         if (active) setError(failure.message || 'This pair could not be loaded.');
       });
     return () => { active = false; };
-  }, [productId]);
+  }, [initialDetail, productId]);
 
   const variants = useMemo(() => {
     const rows = detail?.variants?.length ? detail.variants : detail?.product ? [detail.product] : [];
@@ -88,6 +104,9 @@ export default function ProductDetailView({ productId }) {
 
   const guide = detail.sizeGuide;
   const saved = isWishlisted(selected.id);
+  const productImages = selected.imageUrls?.length ? selected.imageUrls : selected.imageUrl ? [selected.imageUrl] : [];
+  const heroImage = productImages[Math.min(activeImage, Math.max(0, productImages.length - 1))];
+  const heroPosition = selected.imagePositions?.[activeImage] || { x: 50, y: 50 };
   const deliveryLabels = (detail.deliveryOptions || []).slice(0, 2)
     .map((option) => formatDeliveryLabel(option.label))
     .join(' · ');
@@ -104,21 +123,27 @@ export default function ProductDetailView({ productId }) {
 
       <div className="pdp-grid">
         <section className="pdp-media-panel">
-          {selected.imageUrl && !imageFailed ? (
-            <img src={selected.imageUrl} alt={selected.name} onError={() => setImageFailed(true)} />
+          {heroImage && !imageFailed ? (
+            <img src={heroImage} alt={`${selected.name}${selected.colorway ? ` in ${selected.colorway}` : ''}`} style={{ objectPosition: `${heroPosition.x}% ${heroPosition.y}%` }} onError={() => setImageFailed(true)} />
           ) : (
             <div className="pdp-placeholder" aria-hidden="true">👟</div>
           )}
           <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel(selected)}</span>
-          <div className="pdp-media-caption">
+          <div className={`pdp-media-caption${productImages.length > 1 ? ' has-gallery' : ''}`}>
             <span>Sneakwise · Ghana</span>
             <small>Exact pair. Your selected size. Secure online checkout.</small>
           </div>
+          {productImages.length > 1 && <div className="pdp-gallery-thumbs" aria-label="Product photos">
+            {productImages.map((image, index) => <button key={`${image.slice(0, 40)}-${index}`} type="button" className={activeImage === index ? 'active' : ''} onClick={() => { setActiveImage(index); setImageFailed(false); }} aria-label={`Show product photo ${index + 1}`} aria-pressed={activeImage === index}>
+              <img src={image} alt="" style={{ objectPosition: `${selected.imagePositions?.[index]?.x ?? 50}% ${selected.imagePositions?.[index]?.y ?? 50}%` }} loading="lazy" />
+            </button>)}
+          </div>}
         </section>
 
         <section className="pdp-detail-panel">
           <div className="pdp-heading">
             <span className="shop-eyebrow">{selected.categoryLabel}</span>
+            {selected.brand && <span className="shop-product-brand">{selected.brand}</span>}
             <h1>{selected.name}</h1>
             <p className="pdp-lede">
               Choose your size, add the pair to your bag, and pay securely online.
@@ -137,9 +162,18 @@ export default function ProductDetailView({ productId }) {
             </button>
           </div>
 
+            {selected.colorway && <div className="pdp-section"><div className="pdp-section-label">Colorway</div><strong className="pdp-colorway-name">{selected.colorway}</strong>
+            {detail.colorways?.length > 0 && <div className="pdp-colorway-swatches" aria-label="Other colorways">
+              {detail.colorways.map((colorway) => <a key={colorway.id} href={`/shop/product/${colorway.id}${selected.size ? `?size=${encodeURIComponent(selected.size)}` : ''}`} className="pdp-colorway-swatch" title={colorway.colorway} aria-label={`View colorway ${colorway.colorway}`}>
+                {(colorway.imageUrls?.[0] || colorway.imageUrl) ? <img src={colorway.imageUrls?.[0] || colorway.imageUrl} alt="" style={{ objectPosition: `${colorway.imagePositions?.[0]?.x ?? 50}% ${colorway.imagePositions?.[0]?.y ?? 50}%` }} loading="lazy" /> : <span>{colorway.colorway.slice(0, 2).toUpperCase()}</span>}
+                <small>{colorway.colorway}</small>
+              </a>)}
+            </div>}
+          </div>}
+
           {variants.length > 1 && (
             <div className="pdp-section">
-              <div className="pdp-section-label">Choose {selected.sizeLabel || 'size'}</div>
+              <div className="pdp-section-label">Choose {selected.sizeLabel || 'size'} <small>{variants.filter((variant) => variant.available).length} available</small></div>
               <div className="shop-size-pills" role="radiogroup" aria-label="Select size">
                 {variants.map((variant) => (
                   <button
@@ -181,7 +215,7 @@ export default function ProductDetailView({ productId }) {
           <div className="shop-trust pdp-trust">
             <div><strong>Secure payment</strong><span>Pay by card or mobile money.</span></div>
             <div><strong>Stock confirmed</strong><span>Availability is checked before your order is completed.</span></div>
-            <div><strong>Clear delivery fees</strong><span>Delivery options and fees are shown at checkout.</span></div>
+            <div><strong>Delivery and exchanges</strong><span>Review delivery and exchange terms before ordering.</span><a href="/shop/terms">Read store terms</a></div>
           </div>
 
           <div className="pdp-preferences">
@@ -235,7 +269,7 @@ export default function ProductDetailView({ productId }) {
               >
                 <div className="pdp-rec-media">
                   {product.imageUrl ? (
-                    <img src={product.imageUrl} alt={product.name} loading="lazy" />
+                    <img src={product.imageUrl} alt={product.name} style={{ objectPosition: `${product.imagePositions?.[0]?.x ?? 50}% ${product.imagePositions?.[0]?.y ?? 50}%` }} loading="lazy" />
                   ) : (
                     <span aria-hidden="true">👟</span>
                   )}
@@ -244,7 +278,6 @@ export default function ProductDetailView({ productId }) {
                 <div className="pdp-rec-body">
                   <span>{product.categoryLabel}</span>
                   <strong>{product.name}</strong>
-                  <small>{product.size ? `${product.sizeLabel}: ${product.size}` : 'One size'}</small>
                   <div><b>{money(product.price)}</b><span>View product</span></div>
                 </div>
               </a>

@@ -21,7 +21,7 @@ This guide is the design input for the project. It replaces a formal imported UI
 |---|---|---|
 | Owner/admin | May be away from the shop; checks on phone | See sales, stock and exceptions quickly; configure shop settings |
 | Cashier | At the counter, customer waiting | Add item, take payment, move on |
-| Shopper | Public visitor on a phone, often from social media | Find a pair, choose a size, send an order without signing in |
+| Shopper | Public visitor on a phone, often from social media | Compare colourways, inspect product photos, choose an available size, and checkout without signing in |
 | Manager (future) | Multiple branches | Compare branches and reconcile |
 
 ---
@@ -41,9 +41,9 @@ Open POS → tap product or type SKU → adjust quantity → choose payment → 
 Open admin → daily summary → branch filter → flagged items → sales list.
 
 ### Shopper
-Open `/shop` → filter or search → tap heart to save → add size to bag → edit bag → checkout → enter name/phone → send order on WhatsApp. No account, payment or stock reservation happens in the browser.
+Open `/shop` → filter or search → inspect product gallery and colourway → choose a size → save or add to bag → review delivery fee and terms → guest checkout with Paystack → track order.
 
-Storefront style: dark green streetwear hero, high-contrast product cards, gold category accents, large touch targets, and plain-language availability labels. Availability is always "subject to confirmation" because stock is summed across branches, not reserved.
+Storefront style: dark green streetwear hero, high-contrast product cards, gold category accents, large touch targets, and plain-language availability labels. Colourway swatches use real product photos; selecting one updates that model's image and available sizes. Availability comes from the configured online fulfilment branch and is checked again at checkout.
 
 ---
 

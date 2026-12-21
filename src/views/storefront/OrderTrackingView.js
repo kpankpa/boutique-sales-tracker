@@ -63,7 +63,7 @@ export default function OrderTrackingView() {
 
   const status = order ? statusInfo(order) : null;
   const deliveryFeeText = order?.deliveryFeeStatus === 'quoted'
-    ? 'To be confirmed'
+    ? 'Fee shared before delivery'
     : (Number(order?.deliveryFee) > 0 ? money(order.deliveryFee) : 'Free');
 
   return (
@@ -139,10 +139,10 @@ export default function OrderTrackingView() {
               {order.deliveryAddress && <div><span>Address</span><strong>{order.deliveryAddress}</strong></div>}
             </div>
 
-            {order.message && <div className="alert alert-warn" role="status">{order.message}</div>}
+            {order.message && <div className="alert alert-warn" role="status">Your payment went through. We are preparing your order and will contact you if anything needs attention.</div>}
             {order.deliveryFeeStatus === 'quoted' && (
               <div className="alert alert-warn" role="status">
-                Delivery fee is to be confirmed. Sneakwise will contact you before dispatch.
+                The delivery fee was not included in your payment. We will tell you the cost before delivery.
               </div>
             )}
 
