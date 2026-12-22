@@ -27,6 +27,7 @@ export default function CheckoutView() {
   const [catalogCheckState, setCatalogCheckState] = useState('checking');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const started = useRef(false);
+  const paymentStarted = useRef(false);
 
   const deliveryOptions = useMemo(
     () => (Array.isArray(catalog.deliveryOptions) ? catalog.deliveryOptions : []),
@@ -39,6 +40,19 @@ export default function CheckoutView() {
       delivery: current.delivery || deliveryOptions[0]?.label || ''
     }));
   }, [deliveryOptions]);
+
+  // Returning from hosted checkout can restore this page from the browser's
+  // back-forward cache with its old submitting state. Unlock it on return.
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (!event.persisted || !paymentStarted.current) return;
+      paymentStarted.current = false;
+      setSubmitting(false);
+      setSubmitError('Payment was not completed. Your bag is still here if you would like to try again.');
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   // Prices and stock in the bag are client-side, so check the live catalogue
   // once before sending shoppers to Paystack.
@@ -127,7 +141,10 @@ export default function CheckoutView() {
     setAttempted(true);
     setSubmitError('');
     if (!valid) return;
+    paymentStarted.current = true;
     setSubmitting(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
     try {
       try {
         localStorage.setItem('sneakwise_shop_profile', JSON.stringify({
@@ -143,14 +160,19 @@ export default function CheckoutView() {
         deliveryAddress: form.address,
         note: form.note,
         items: cart.map((item) => ({ sku: item.sku, qty: item.qty }))
-      });
+      }, { signal: controller.signal });
       if (!result?.authorizationUrl) {
         throw new Error('We could not start your payment. Please try again.');
       }
       window.location.assign(result.authorizationUrl);
     } catch (failure) {
-      setSubmitError(failure.message || 'Payment could not be started. Please try again.');
+      paymentStarted.current = false;
+      setSubmitError(failure.name === 'AbortError'
+        ? 'Checkout is taking longer than expected. Please try again.'
+        : (failure.message || 'We could not start checkout. Please try again.'));
       setSubmitting(false);
+    } finally {
+      clearTimeout(timeout);
     }
   };
 

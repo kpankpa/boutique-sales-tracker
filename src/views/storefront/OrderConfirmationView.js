@@ -14,6 +14,7 @@ export default function OrderConfirmationView({ reference }) {
   const [error, setError] = useState('');
   const [pollAttempts, setPollAttempts] = useState(0);
   const cleared = useRef(false);
+  const verificationBusy = useRef(false);
 
   const verify = useCallback(async ({ silent = false } = {}) => {
     if (!reference) {
@@ -21,10 +22,14 @@ export default function OrderConfirmationView({ reference }) {
       setError('This order link is missing its reference.');
       return;
     }
+    if (verificationBusy.current) return;
+    verificationBusy.current = true;
     if (!silent) setStatus('checking');
     setError('');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
     try {
-      const result = await apiGet(`/shop/checkout/verify?reference=${encodeURIComponent(reference)}`);
+      const result = await apiGet(`/shop/checkout/verify?reference=${encodeURIComponent(reference)}`, { signal: controller.signal });
       setOrder(result);
       if (result.paid) {
         setStatus('paid');
@@ -37,7 +42,12 @@ export default function OrderConfirmationView({ reference }) {
       }
     } catch (failure) {
       setStatus('error');
-      setError(failure.message || 'We could not confirm this payment yet.');
+      setError(failure.name === 'AbortError'
+        ? 'This is taking longer than expected. Check your order again in a moment.'
+        : (failure.message || 'We could not confirm this payment yet.'));
+    } finally {
+      clearTimeout(timeout);
+      verificationBusy.current = false;
     }
   }, [reference, clearCart]);
 
@@ -61,6 +71,7 @@ export default function OrderConfirmationView({ reference }) {
   );
 
   const lines = order?.lines || [];
+  const pollTimedOut = status === 'pending' && pollAttempts >= 8;
   const deliveryQuoted = order?.deliveryFeeStatus === 'quoted' || (Number(order?.deliveryFee) === 0 && order?.deliveryFeeStatus === 'quoted');
   const deliveryFeeText = order?.deliveryFeeStatus === 'quoted'
     ? 'Fee shared before delivery'
@@ -159,11 +170,13 @@ export default function OrderConfirmationView({ reference }) {
         {(status === 'pending' || status === 'failed') && (
           <>
             <span className="shop-empty-icon" aria-hidden="true">...</span>
-            <h1>{status === 'failed' ? 'Payment not completed' : 'Payment is still confirming'}</h1>
+            <h1>{status === 'failed' ? 'Payment not completed' : (pollTimedOut ? 'Payment is taking longer than usual' : 'Payment is still confirming')}</h1>
             <p className="muted">
               {status === 'failed'
                 ? 'Your payment did not go through. If money was taken from your account, please wait a few minutes and check again before trying another payment.'
-                : 'We are still checking your payment. If you were charged, the update may take a few minutes to arrive.'}
+                : (pollTimedOut
+                  ? 'We have not received a final update yet. Do not pay again if money was taken. Use Check again or track this order later with your order reference.'
+                  : 'We are still checking your payment. If you were charged, the update may take a few minutes to arrive.')}
             </p>
             <div className="shop-order-meta">
               <div><span>Order reference</span><strong>{reference || '-'}</strong></div>
@@ -171,6 +184,7 @@ export default function OrderConfirmationView({ reference }) {
             </div>
             <div className="shop-checkout-actions">
               <button type="button" className="btn btn-primary" onClick={() => verify()}>Check again</button>
+              {pollTimedOut && <a className="btn btn-ghost" href={`/shop/track?reference=${encodeURIComponent(reference)}`}>Track this order</a>}
               <a className="btn btn-secondary" href="/shop/cart">Back to bag</a>
               {supportUrl && (
                 <a className="btn btn-ghost" href={supportUrl} target="_blank" rel="noopener noreferrer">

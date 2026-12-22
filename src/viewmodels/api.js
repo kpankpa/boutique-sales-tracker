@@ -1,8 +1,9 @@
-async function request(method, path, body) {
+async function request(method, path, body, requestOptions = {}) {
   const options = {
     method,
     cache: 'no-store',
-    headers: {}
+    headers: {},
+    signal: requestOptions.signal
   };
 
   if (body !== undefined) {
@@ -23,10 +24,10 @@ async function request(method, path, body) {
   return data;
 }
 
-export function apiGet(path) {
-  return request('GET', path);
+export function apiGet(path, options) {
+  return request('GET', path, undefined, options);
 }
 
-export function apiPost(path, body) {
-  return request('POST', path, body);
+export function apiPost(path, body, options) {
+  return request('POST', path, body, options);
 }
