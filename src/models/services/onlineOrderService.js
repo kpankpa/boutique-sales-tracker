@@ -245,13 +245,13 @@ async function summarizeOrder(order) {
 export async function startOnlineCheckout(input = {}, baseUrl) {
   if (!paystackConfigured()) {
     throw new AppError(
-      'Online payments are not available yet. Please contact Sneakwise.',
+      'We are getting checkout ready. Please try again shortly.',
       'PAYMENTS_NOT_CONFIGURED'
     );
   }
   const settings = await getShopSettings();
   if (!settings.onlinePaymentsEnabled) {
-    throw new AppError('Online payments are paused. Please contact Sneakwise.', 'PAYMENTS_DISABLED');
+    throw new AppError('We are getting checkout ready. Please try again shortly.', 'PAYMENTS_DISABLED');
   }
 
   const customer = input.customer || input;

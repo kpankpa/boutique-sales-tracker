@@ -25,7 +25,7 @@ async function paystackRequest(path, options = {}) {
   const secret = paystackSecret();
   if (!secret) {
     throw new AppError(
-      'Online payments are not configured yet. Add PAYSTACK_SECRET_KEY on the server.',
+      'We are getting checkout ready. Please try again shortly.',
       'PAYMENTS_NOT_CONFIGURED'
     );
   }

@@ -265,7 +265,7 @@ export default function CheckoutView() {
 
         <div className="shop-checkout-actions">
           <button type="button" className="btn btn-primary shop-pay-button" onClick={pay} disabled={submitting || catalogCheckState !== 'ready' || !paymentsReady}>
-            {submitting ? 'Opening secure checkout...' : `Pay ${money(total)} securely`}
+            {submitting ? 'Opening secure checkout...' : (!paymentsReady ? 'Checkout is getting ready' : `Pay ${money(total)} securely`)}
           </button>
         </div>
 
@@ -281,7 +281,7 @@ export default function CheckoutView() {
         )}
         {catalogCheckState === 'ready' && !paymentsReady && (
           <div className="alert alert-warn" role="status">
-            Online checkout is unavailable right now. Your bag is saved; please try again shortly.
+            We are getting checkout ready. Your bag is saved; please try again shortly.
           </div>
         )}
         {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
