@@ -18,6 +18,13 @@ const blankForm = {
   note: ''
 };
 
+function createCheckoutAttemptKey() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
 export default function CheckoutView() {
   const { catalog, cart, subtotal, refreshCatalog, storageReady } = useStorefront();
   const [form, setForm] = useState(blankForm);
@@ -28,6 +35,8 @@ export default function CheckoutView() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const started = useRef(false);
   const paymentStarted = useRef(false);
+  const submittingLock = useRef(false);
+  const checkoutAttempt = useRef(null);
 
   const deliveryOptions = useMemo(
     () => (Array.isArray(catalog.deliveryOptions) ? catalog.deliveryOptions : []),
@@ -47,6 +56,7 @@ export default function CheckoutView() {
     const handlePageShow = (event) => {
       if (!event.persisted || !paymentStarted.current) return;
       paymentStarted.current = false;
+      submittingLock.current = false;
       setSubmitting(false);
       setSubmitError('Payment was not completed. Your bag is still here if you would like to try again.');
     };
@@ -138,9 +148,25 @@ export default function CheckoutView() {
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
 
   const pay = async () => {
+    if (submittingLock.current) return;
     setAttempted(true);
     setSubmitError('');
     if (!valid) return;
+    const payload = {
+      customer: { name: form.name, phone: form.phone, email: form.email },
+      deliveryOption: selectedDelivery.label,
+      deliveryAddress: form.address,
+      note: form.note,
+      items: cart.map((item) => ({ sku: item.sku, qty: item.qty }))
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (!checkoutAttempt.current || checkoutAttempt.current.fingerprint !== fingerprint) {
+      checkoutAttempt.current = {
+        fingerprint,
+        key: createCheckoutAttemptKey()
+      };
+    }
+    submittingLock.current = true;
     paymentStarted.current = true;
     setSubmitting(true);
     const controller = new AbortController();
@@ -155,18 +181,25 @@ export default function CheckoutView() {
         }));
       } catch {}
       const result = await apiPost('/shop/checkout', {
-        customer: { name: form.name, phone: form.phone, email: form.email },
-        deliveryOption: selectedDelivery.label,
-        deliveryAddress: form.address,
-        note: form.note,
-        items: cart.map((item) => ({ sku: item.sku, qty: item.qty }))
+        ...payload,
+        idempotencyKey: checkoutAttempt.current.key
       }, { signal: controller.signal });
+      if (result?.completed && result.reference) {
+        paymentStarted.current = false;
+        submittingLock.current = false;
+        window.location.assign(`/shop/order/${encodeURIComponent(result.reference)}`);
+        return;
+      }
       if (!result?.authorizationUrl) {
         throw new Error('We could not start your payment. Please try again.');
       }
       window.location.assign(result.authorizationUrl);
     } catch (failure) {
       paymentStarted.current = false;
+      submittingLock.current = false;
+      if (failure.code === 'CHECKOUT_RETRY' || failure.code === 'IDEMPOTENCY_CONFLICT' || failure.code === 'PAYMENT_START_FAILED') {
+        checkoutAttempt.current = null;
+      }
       setSubmitError(failure.name === 'AbortError'
         ? 'Checkout is taking longer than expected. Please try again.'
         : (failure.message || 'We could not start checkout. Please try again.'));

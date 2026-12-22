@@ -8,10 +8,14 @@ import { findUserByUsername, insertUser } from '../repositories/users';
 import { findSaleByReceipt } from '../repositories/sales';
 import {
   findOnlineOrderByReference,
+  findOnlineOrderByIdempotencyKey,
   findOnlineOrderWithLines,
+  claimOnlineOrderFulfilment,
+  releaseOnlineOrderFulfilment,
   insertOnlineOrder,
   insertOnlineOrderLines,
   listOnlineOrders,
+  updateOnlineOrderUnlessPaid,
   updateOnlineOrder
 } from '../repositories/onlineOrders';
 import { recordPrepaidSale } from './saleService';
@@ -78,8 +82,52 @@ function makeOrderReference(now = new Date()) {
     String(now.getUTCMonth() + 1).padStart(2, '0'),
     String(now.getUTCDate()).padStart(2, '0')
   ].join('');
-  const random = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const random = crypto.randomBytes(12).toString('hex').toUpperCase();
   return `SW-${date}-${random}`;
+}
+
+function checkoutFingerprint({ customerName, customerPhone, customerEmail, deliveryLabel, deliveryAddress, note, items }) {
+  const canonical = {
+    customerName,
+    customerPhone,
+    customerEmail,
+    deliveryLabel: deliveryLabel.toLowerCase(),
+    deliveryAddress,
+    note,
+    items: [...items].sort((left, right) => left.sku.localeCompare(right.sku))
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+function resumeCheckoutAttempt(order, fingerprint) {
+  if (order.checkout_fingerprint !== fingerprint) {
+    throw new AppError('Your checkout details changed. Please try again.', 'IDEMPOTENCY_CONFLICT', 409);
+  }
+  if (order.sale_id || order.status === 'paid') {
+    return {
+      reference: order.reference,
+      completed: true,
+      subtotal: Number(order.subtotal) || 0,
+      deliveryFee: Number(order.delivery_fee) || 0,
+      total: Number(order.total) || 0,
+      currency: order.currency || CURRENCY
+    };
+  }
+  if (order.authorization_url && order.status === 'pending') {
+    return {
+      reference: order.reference,
+      authorizationUrl: order.authorization_url,
+      subtotal: Number(order.subtotal) || 0,
+      deliveryFee: Number(order.delivery_fee) || 0,
+      total: Number(order.total) || 0,
+      currency: order.currency || CURRENCY
+    };
+  }
+  const created = new Date(String(order.created_at || '').replace(' ', 'T') + 'Z').getTime();
+  if (order.status === 'failed' || !Number.isFinite(created) || Date.now() - created > 60_000) {
+    throw new AppError('This checkout attempt has ended. Please try again.', 'CHECKOUT_RETRY', 409);
+  }
+  throw new AppError('Your checkout is still being prepared. Please wait a moment and try again.', 'CHECKOUT_IN_PROGRESS', 409);
 }
 
 async function uniqueReference() {
@@ -169,40 +217,53 @@ async function ensureOnlineStoreUser() {
 
 async function fulfilPaidOrderRecord(order) {
   if (order.sale_id) return order;
+  const toDatabaseTime = (date) => date.toISOString().slice(0, 19).replace('T', ' ');
+  const lockedAt = toDatabaseTime(new Date());
+  const staleBefore = toDatabaseTime(new Date(Date.now() - 2 * 60 * 1000));
+  const claimed = await claimOnlineOrderFulfilment(order.reference, lockedAt, staleBefore);
+  if (!claimed) return (await findOnlineOrderWithLines(order.reference)) || order;
 
-  const customerId = await findOrCreateCustomer(order);
-  const systemUser = await ensureOnlineStoreUser();
-  const result = await recordPrepaidSale({
-    branchId: order.branch_id,
-    userId: systemUser.id,
-    customerId,
-    paymentMethod: 'online',
-    transactionRef: order.payment_reference || order.reference,
-    clientRef: `online:${order.reference}`,
-    lines: order.lines,
-    discount: 0,
-    deliveryFee: Number(order.delivery_fee) || 0,
-    customerName: order.customer_name,
-    deliveryOption: order.delivery_option,
-    paymentReference: order.payment_reference || order.reference
-  });
+  try {
+    const current = await findOnlineOrderWithLines(order.reference);
+    if (!current || current.sale_id || current.status !== 'paid') return current || order;
 
-  await updateOnlineOrder(order.reference, {
-    status: 'paid',
-    customer_id: customerId,
-    sale_id: result.saleId,
-    receipt_no: result.receiptNo,
-    fulfilment_error: null
-  });
+    const customerId = await findOrCreateCustomer(current);
+    const systemUser = await ensureOnlineStoreUser();
+    const result = await recordPrepaidSale({
+      branchId: current.branch_id,
+      userId: systemUser.id,
+      customerId,
+      paymentMethod: 'online',
+      transactionRef: current.payment_reference || current.reference,
+      clientRef: `online:${current.reference}`,
+      lines: current.lines,
+      discount: 0,
+      deliveryFee: Number(current.delivery_fee) || 0,
+      customerName: current.customer_name,
+      deliveryOption: current.delivery_option,
+      paymentReference: current.payment_reference || current.reference
+    });
 
-  return {
-    ...order,
-    status: 'paid',
-    customer_id: customerId,
-    sale_id: result.saleId,
-    receipt_no: result.receiptNo,
-    fulfilment_error: null
-  };
+    await updateOnlineOrder(current.reference, {
+      status: 'paid',
+      customer_id: customerId,
+      sale_id: result.saleId,
+      receipt_no: result.receiptNo,
+      fulfilment_error: null
+    });
+
+    return {
+      ...current,
+      status: 'paid',
+      customer_id: customerId,
+      sale_id: result.saleId,
+      receipt_no: result.receiptNo,
+      fulfilment_error: null,
+      fulfilmentClaimed: true
+    };
+  } finally {
+    await releaseOnlineOrderFulfilment(order.reference, lockedAt).catch(() => {});
+  }
 }
 
 async function summarizeOrder(order) {
@@ -243,17 +304,6 @@ async function summarizeOrder(order) {
 // Validates the basket against the live catalogue and stock, locks the prices
 // into an online_orders record, then asks Paystack for a hosted checkout URL.
 export async function startOnlineCheckout(input = {}, baseUrl) {
-  if (!paystackConfigured()) {
-    throw new AppError(
-      'We are getting checkout ready. Please try again shortly.',
-      'PAYMENTS_NOT_CONFIGURED'
-    );
-  }
-  const settings = await getShopSettings();
-  if (!settings.onlinePaymentsEnabled) {
-    throw new AppError('We are getting checkout ready. Please try again shortly.', 'PAYMENTS_DISABLED');
-  }
-
   const customer = input.customer || input;
   const customerName = cleanText(customer.name, 80);
   if (customerName.length < 2) {
@@ -262,20 +312,45 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
   const customerPhone = normalizePhone(customer.phone);
   const customerEmail = normalizeEmail(customer.email);
   const note = cleanText(input.note, 300) || null;
-
   const deliveryLabel = cleanText(input.deliveryOption, 80);
+  const deliveryAddressInput = cleanText(input.deliveryAddress, 240);
+  const requested = normalizeItems(input.items);
+  const suppliedIdempotencyKey = cleanText(input.idempotencyKey, 80);
+  if (suppliedIdempotencyKey && !/^[a-z0-9_-]{20,80}$/i.test(suppliedIdempotencyKey)) {
+    throw new AppError('Refresh checkout and try again.', 'INVALID_CHECKOUT', 400);
+  }
+  const idempotencyKey = suppliedIdempotencyKey || crypto.randomUUID();
+  const fingerprint = checkoutFingerprint({
+    customerName,
+    customerPhone,
+    customerEmail,
+    deliveryLabel,
+    deliveryAddress: deliveryAddressInput,
+    note,
+    items: requested
+  });
+  const existingAttempt = await findOnlineOrderByIdempotencyKey(idempotencyKey);
+  if (existingAttempt) return resumeCheckoutAttempt(existingAttempt, fingerprint);
+
+  if (!paystackConfigured()) {
+    throw new AppError('We are getting checkout ready. Please try again shortly.', 'PAYMENTS_NOT_CONFIGURED');
+  }
+  const settings = await getShopSettings();
+  if (!settings.onlinePaymentsEnabled) {
+    throw new AppError('We are getting checkout ready. Please try again shortly.', 'PAYMENTS_DISABLED');
+  }
+
   const delivery = settings.deliveryOptions.find(
     (option) => option.label.toLowerCase() === deliveryLabel.toLowerCase()
   );
   if (!delivery) {
     throw new AppError('Choose a delivery option.', 'INVALID_CHECKOUT');
   }
-  const deliveryAddress = normalizeDeliveryAddress(input.deliveryAddress, delivery.label);
+  const deliveryAddress = normalizeDeliveryAddress(deliveryAddressInput, delivery.label);
   const deliveryFeeQuoted = String(delivery.mode || '').toLowerCase() === 'quote';
   const deliveryFeeStatus = deliveryFeeQuoted ? 'quoted' : 'fixed';
 
   const branch = await resolveFulfilmentBranch(settings);
-  const requested = normalizeItems(input.items);
 
   const lines = [];
   for (const row of requested) {
@@ -316,43 +391,59 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
 
   const reference = await uniqueReference();
   // Link to existing POS customer when possible (keeps history unified).
-  let customerId = null;
+  let orderId;
   try {
-    let customer = await findCustomerByPhone(customerPhone);
-    if (!customer) customer = await findCustomerByEmail(customerEmail);
-    if (customer) {
-      customerId = Number(customer.id);
-    } else {
-      customerId = await insertCustomer({
-        name: customerName,
-        phone: customerPhone,
-        email: customerEmail,
-        consentAt: new Date().toISOString(),
-        notes: 'Created from online checkout.'
-      });
-    }
-  } catch {
-    customerId = null; // do not block checkout on linking
+    orderId = await insertOnlineOrder({
+      reference,
+      branchId: branch.id,
+      customerId: null,
+      customerName,
+      customerPhone,
+      customerEmail,
+      deliveryOption: delivery.label,
+      deliveryAddress,
+      deliveryFee,
+      deliveryFeeStatus,
+      idempotencyKey,
+      checkoutFingerprint: fingerprint,
+      note,
+      subtotal,
+      total,
+      currency: CURRENCY
+    });
+  } catch (failure) {
+    const racedAttempt = await findOnlineOrderByIdempotencyKey(idempotencyKey).catch(() => null);
+    if (racedAttempt) return resumeCheckoutAttempt(racedAttempt, fingerprint);
+    throw failure;
   }
 
-  await insertOnlineOrder({
-    reference,
-    branchId: branch.id,
-    customerId,
-    customerName,
-    customerPhone,
-    customerEmail,
-    deliveryOption: delivery.label,
-    deliveryAddress,
-    deliveryFee,
-    deliveryFeeStatus,
-    note,
-    subtotal,
-    total,
-    currency: CURRENCY
-  });
+  try {
+    await insertOnlineOrderLines(orderId, lines);
+    let customerId = null;
+    try {
+      let existingCustomer = await findCustomerByPhone(customerPhone);
+      if (!existingCustomer) existingCustomer = await findCustomerByEmail(customerEmail);
+      customerId = existingCustomer
+        ? Number(existingCustomer.id)
+        : await insertCustomer({
+          name: customerName,
+          phone: customerPhone,
+          email: customerEmail,
+          consentAt: new Date().toISOString(),
+          notes: 'Created from online checkout.'
+        });
+    } catch {
+      customerId = null; // do not block checkout on linking
+    }
+    await updateOnlineOrder(reference, { customer_id: customerId });
+  } catch (failure) {
+    await updateOnlineOrder(reference, {
+      status: 'failed',
+      fulfilment_error: 'Checkout could not be prepared.'
+    }).catch(() => {});
+    throw failure;
+  }
   const order = await findOnlineOrderByReference(reference);
-  await insertOnlineOrderLines(order.id, lines);
 
   const base = String(process.env.APP_URL || baseUrl || '').trim().replace(/\/+$/, '');
   const callbackUrl = `${base}/shop/order/${encodeURIComponent(reference)}`;
@@ -389,6 +480,7 @@ export async function startOnlineCheckout(input = {}, baseUrl) {
     if (!initialized?.authorization_url) {
       throw new AppError('We could not open secure payment. Please try again.', 'PAYMENT_START_FAILED');
     }
+    await updateOnlineOrder(reference, { authorization_url: initialized.authorization_url });
     return {
       reference,
       authorizationUrl: initialized.authorization_url,
@@ -422,7 +514,7 @@ export async function verifyAndFulfilOnlineOrder(reference) {
   const payment = await verifyPaystackTransaction(cleanReference);
   const verifiedReference = String(payment?.reference || '').trim();
   if (verifiedReference !== cleanReference) {
-    await updateOnlineOrder(cleanReference, {
+    await updateOnlineOrderUnlessPaid(cleanReference, {
       status: 'failed',
       fulfilment_error: 'Paystack returned a different transaction reference.'
     }).catch(() => {});
@@ -434,27 +526,29 @@ export async function verifyAndFulfilOnlineOrder(reference) {
     const paymentStatus = String(payment?.status || '').toLowerCase();
     const terminalFailure = ['failed', 'abandoned', 'reversed'].includes(paymentStatus);
     if (!terminalFailure) {
-      await updateOnlineOrder(cleanReference, {
+      await updateOnlineOrderUnlessPaid(cleanReference, {
         payment_reference: cleanReference,
         payment_channel: payment?.channel ?? null,
         fulfilment_error: null
       });
-      return summarizeOrder({ ...order, status: 'pending', payment_channel: payment?.channel ?? null, fulfilment_error: null });
+      const latest = await findOnlineOrderWithLines(cleanReference);
+      return summarizeOrder(latest || { ...order, status: 'pending', payment_channel: payment?.channel ?? null, fulfilment_error: null });
     }
-    await updateOnlineOrder(cleanReference, {
+    await updateOnlineOrderUnlessPaid(cleanReference, {
       status: 'failed',
       payment_reference: cleanReference,
       payment_channel: payment?.channel ?? null,
       fulfilment_error: payment?.gateway_response || 'Payment was not completed.'
     });
-    return summarizeOrder({ ...order, status: 'failed', payment_channel: payment?.channel ?? null, fulfilment_error: payment?.gateway_response || 'Payment was not completed.' });
+    const latest = await findOnlineOrderWithLines(cleanReference);
+    return summarizeOrder(latest || { ...order, status: 'failed', payment_channel: payment?.channel ?? null, fulfilment_error: payment?.gateway_response || 'Payment was not completed.' });
   }
 
   const expectedAmount = Math.round(Number(order.total) * 100);
   const paidAmount = Number(payment.amount);
   const paidCurrency = String(payment.currency || '').toUpperCase();
   if (paidAmount !== expectedAmount || paidCurrency !== String(order.currency || CURRENCY).toUpperCase()) {
-    await updateOnlineOrder(cleanReference, {
+    await updateOnlineOrderUnlessPaid(cleanReference, {
       status: 'failed',
       payment_reference: cleanReference,
       payment_channel: payment?.channel ?? null,
@@ -481,14 +575,16 @@ export async function verifyAndFulfilOnlineOrder(reference) {
 
   try {
     updated = await fulfilPaidOrderRecord(updated);
-    await addShopEvent({
-      eventName: 'payment_succeeded',
-      meta: {
-        value: Number(order.total) || 0,
-        lines: order.lines.length,
-        channel: payment?.channel || 'paystack'
-      }
-    }).catch(() => {});
+    if (updated?.fulfilmentClaimed && updated.sale_id) {
+      await addShopEvent({
+        eventName: 'payment_succeeded',
+        meta: {
+          value: Number(order.total) || 0,
+          lines: order.lines.length,
+          channel: payment?.channel || 'paystack'
+        }
+      }).catch(() => {});
+    }
   } catch (failure) {
     if (!(failure instanceof AppError)) throw failure;
     await updateOnlineOrder(cleanReference, { fulfilment_error: failure.message }).catch(() => {});

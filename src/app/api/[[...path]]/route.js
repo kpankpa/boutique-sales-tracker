@@ -202,6 +202,7 @@ async function handle(request, context) {
       return ok(await startOnlineCheckout(body, origin));
     }
     if (key === 'shop/checkout/verify' && method === 'GET') {
+      enforceRateLimit(request, 'shop-checkout-verify', { limit: 30, windowMs: 10 * 60 * 1000 });
       const reference = new URL(request.url).searchParams.get('reference') || '';
       return ok(await verifyAndFulfilOnlineOrder(reference));
     }

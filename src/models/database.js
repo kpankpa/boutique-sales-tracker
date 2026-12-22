@@ -330,7 +330,11 @@ const schema = [
     currency TEXT NOT NULL DEFAULT 'GHS',
     payment_channel TEXT,
     payment_reference TEXT,
+    idempotency_key TEXT,
+    checkout_fingerprint TEXT,
+    authorization_url TEXT,
     paid_at TEXT,
+    fulfilment_lock_at TEXT,
     sale_id INTEGER,
     receipt_no TEXT,
     fulfilment_error TEXT,
@@ -404,6 +408,24 @@ export async function createSchema() {
   } catch (error) {
     if (!isDuplicateColumn(error)) throw error;
   }
+
+  try {
+    await database.execute('ALTER TABLE online_orders ADD COLUMN fulfilment_lock_at TEXT');
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
+
+  for (const column of ['idempotency_key', 'checkout_fingerprint', 'authorization_url']) {
+    try {
+      await database.execute(`ALTER TABLE online_orders ADD COLUMN ${column} TEXT`);
+    } catch (error) {
+      if (!isDuplicateColumn(error)) throw error;
+    }
+  }
+
+  await database.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_online_orders_idempotency ON online_orders(idempotency_key) WHERE idempotency_key IS NOT NULL'
+  );
 
   try {
     await database.execute('ALTER TABLE shop_accounts ADD COLUMN customer_id INTEGER');

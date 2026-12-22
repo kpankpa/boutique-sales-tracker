@@ -17,6 +17,8 @@ export async function insertOnlineOrder({
   deliveryAddress,
   deliveryFee,
   deliveryFeeStatus = 'fixed',
+  idempotencyKey = null,
+  checkoutFingerprint = null,
   note,
   subtotal,
   total,
@@ -25,8 +27,9 @@ export async function insertOnlineOrder({
   const result = await executor.execute({
     sql: `INSERT INTO online_orders
           (reference, branch_id, customer_id, customer_name, customer_phone, customer_email,
-           delivery_option, delivery_address, delivery_fee, delivery_fee_status, note, subtotal, total, currency)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           delivery_option, delivery_address, delivery_fee, delivery_fee_status, note, subtotal, total, currency,
+           idempotency_key, checkout_fingerprint)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       reference,
       branchId,
@@ -41,7 +44,9 @@ export async function insertOnlineOrder({
       note ?? null,
       subtotal,
       total,
-      currency
+      currency,
+      idempotencyKey,
+      checkoutFingerprint
     ]
   });
   return Number(result.lastInsertRowid);
@@ -68,11 +73,22 @@ export async function insertOnlineOrderLines(orderId, lines, executor = database
 
 export async function findOnlineOrderByReference(reference, executor = database) {
   const result = await executor.execute({
-    sql: `SELECT ${orderColumns}
+    sql: `SELECT ${orderColumns}, o.checkout_fingerprint, o.authorization_url
           FROM online_orders o
           LEFT JOIN branches b ON b.id = o.branch_id
           WHERE o.reference = ?`,
     args: [reference]
+  });
+  return result.rows[0] ?? null;
+}
+
+export async function findOnlineOrderByIdempotencyKey(idempotencyKey) {
+  const result = await database.execute({
+    sql: `SELECT ${orderColumns}, o.checkout_fingerprint, o.authorization_url
+          FROM online_orders o
+          LEFT JOIN branches b ON b.id = o.branch_id
+          WHERE o.idempotency_key = ?`,
+    args: [idempotencyKey]
   });
   return result.rows[0] ?? null;
 }
@@ -124,6 +140,7 @@ const updateColumns = new Set([
   'customer_id',
   'payment_channel',
   'payment_reference',
+  'authorization_url',
   'paid_at',
   'sale_id',
   'receipt_no',
@@ -139,5 +156,39 @@ export async function updateOnlineOrder(reference, fields = {}, executor = datab
           SET ${assignments}, updated_at = CURRENT_TIMESTAMP
           WHERE reference = ?`,
     args: [...entries.map(([, value]) => value), reference]
+  });
+}
+
+export async function updateOnlineOrderUnlessPaid(reference, fields = {}, executor = database) {
+  const entries = Object.entries(fields).filter(([key]) => updateColumns.has(key));
+  if (!entries.length) return;
+  const assignments = entries.map(([key]) => `${key} = ?`).join(', ');
+  await executor.execute({
+    sql: `UPDATE online_orders
+          SET ${assignments}, updated_at = CURRENT_TIMESTAMP
+          WHERE reference = ? AND status <> 'paid' AND sale_id IS NULL`,
+    args: [...entries.map(([, value]) => value), reference]
+  });
+}
+
+export async function claimOnlineOrderFulfilment(reference, lockedAt, staleBefore, executor = database) {
+  const result = await executor.execute({
+    sql: `UPDATE online_orders
+          SET fulfilment_lock_at = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE reference = ?
+            AND status = 'paid'
+            AND sale_id IS NULL
+            AND (fulfilment_lock_at IS NULL OR fulfilment_lock_at < ?)`,
+    args: [lockedAt, reference, staleBefore]
+  });
+  return Number(result.rowsAffected) > 0;
+}
+
+export async function releaseOnlineOrderFulfilment(reference, lockedAt, executor = database) {
+  await executor.execute({
+    sql: `UPDATE online_orders
+          SET fulfilment_lock_at = NULL, updated_at = CURRENT_TIMESTAMP
+          WHERE reference = ? AND fulfilment_lock_at = ?`,
+    args: [reference, lockedAt]
   });
 }
