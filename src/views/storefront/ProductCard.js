@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStorefront } from './StorefrontProvider';
 import ProductDetailDrawer from './ProductDetailDrawer';
 import { money } from '../../viewmodels/storefront/cartMath';
@@ -11,10 +11,18 @@ export default function ProductCard({ group }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const imageRef = useRef(null);
 
   useEffect(() => {
     setImageFailed(false);
-    setImageLoaded(false);
+    const image = imageRef.current;
+    if (image?.complete) {
+      const loaded = image.naturalWidth > 0;
+      setImageLoaded(loaded);
+      setImageFailed(!loaded);
+    } else {
+      setImageLoaded(false);
+    }
   }, [group.key, group.imageUrl]);
 
   if (!initialProduct) return null;
@@ -37,6 +45,7 @@ export default function ProductCard({ group }) {
         <div className="shop-product-media">
           {group.imageUrl && !imageFailed ? (
             <img
+              ref={imageRef}
               src={group.imageUrl}
               alt={group.name}
               loading="lazy"
