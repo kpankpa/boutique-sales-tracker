@@ -193,6 +193,24 @@ export function useAdmin() {
     }
   };
 
+  const importProducts = async (products) => {
+    setError(''); setMessage('');
+    const results = [];
+    try {
+      for (let start = 0; start < products.length; start += 10) {
+        const response = await apiPost('/products/import', { products: products.slice(start, start + 10) });
+        results.push(...(response.results || []));
+      }
+      await load(tab);
+      const summary = { results, imported: results.filter((row) => row.ok).length, failed: results.filter((row) => !row.ok).length };
+      setMessage(`Import finished: ${summary.imported} style${summary.imported === 1 ? '' : 's'} imported, ${summary.failed} needing attention.`);
+      return summary;
+    } catch (failure) {
+      setError(failure.message);
+      return null;
+    }
+  };
+
   return {
     tab,
     setTab,
@@ -222,6 +240,7 @@ export function useAdmin() {
       const skipped = Number(result?.skipped) || 0;
       return `Saved ${count} new variant${count === 1 ? '' : 's'}${skipped ? `; left ${skipped} existing variant${skipped === 1 ? '' : 's'} and stock unchanged.` : '.'}`;
     }),
+    importProducts,
     updateProduct: (payload) => submit('/products/update', payload, 'Product updated.'),
     createCategory: (payload) => submit('/categories', payload, 'Category saved.'),
     updateCategory: (payload) => submit('/categories/update', payload, 'Category updated.'),

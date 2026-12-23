@@ -16,6 +16,7 @@ import { Barcode } from './components/Barcode';
 import { ImagePicker } from './components/ImagePicker';
 import { Icon } from './components/Icon';
 import { productLabelBarcode } from '../models/barcode';
+import { ProductImportPanel } from './components/ProductImportPanel';
 
 const blankColorway = () => ({
   id: `colorway-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -643,6 +644,7 @@ export default function AdminView() {
 
       {admin.tab === 'Products' && (
         <div className="stack">
+          <ProductImportPanel onImport={admin.importProducts} />
           <Card
             title={editingProductId ? 'Edit product variant' : 'Create sneaker style'}
             subtitle={editingProductId

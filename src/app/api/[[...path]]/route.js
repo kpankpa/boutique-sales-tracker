@@ -260,6 +260,22 @@ async function handle(request, context) {
     }
 
     if (key === 'products' && method === 'GET') return ok(await listProducts());
+    if (key === 'products/import' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.products) ? body.products : [];
+      if (!items.length || items.length > 50) return fail('Import between 1 and 50 styles at a time.');
+      const results = [];
+      for (const item of items) {
+        try {
+          results.push({ styleCode: item.baseSku || item.sku || item.name, ok: true, result: await createProduct({ ...item, catalogOnly: true }, user.id) });
+        } catch (failure) {
+          results.push({ styleCode: item.baseSku || item.sku || item.name, ok: false, error: failure.message || 'Could not import this style.' });
+        }
+      }
+      return ok({ results, imported: results.filter((row) => row.ok).length, failed: results.filter((row) => !row.ok).length });
+    }
     if (key === 'lookup' && method === 'GET') {
       const code = request.nextUrl.searchParams.get('code') || '';
       return ok(await lookupCode(code));

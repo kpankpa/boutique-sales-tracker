@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { StorefrontProvider } from '../../views/storefront/StorefrontProvider';
 import StorefrontHeader from '../../views/storefront/StorefrontHeader';
 import { ensureSchema } from '../../models/database';
@@ -9,6 +10,7 @@ export const metadata = {
 };
 
 export default async function ShopLayout({ children }) {
+  await connection();
   await ensureSchema();
   const catalog = await getShopCatalog();
 

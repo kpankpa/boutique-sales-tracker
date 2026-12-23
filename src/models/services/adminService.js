@@ -210,7 +210,7 @@ export async function createProduct(input, userId = null) {
         .slice(0, 100);
       const sizes = normalizeSizes({ sizes: entry.sizes });
       if (sizes.length > 48) throw new AppError(`Colourway ${index + 1} can have up to 48 sizes.`);
-      if (categoryDefinition?.sizes.length && !sizes.length) {
+      if (categoryDefinition?.sizes.length && !sizes.length && input.catalogOnly !== true) {
         throw new AppError(`Choose at least one ${categoryDefinition.sizeLabel.toLowerCase()} for ${variantColorway}.`);
       }
       const rows = sizes.length ? sizes : [null];
