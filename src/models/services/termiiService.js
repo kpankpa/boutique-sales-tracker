@@ -16,10 +16,11 @@ export function termiiConfigured() {
 }
 
 export function ownerNotificationConfig() {
-  const channel = clean(process.env.OWNER_NOTIFY_CHANNEL || 'whatsapp').toLowerCase();
+  const channel = clean(process.env.OWNER_NOTIFY_CHANNEL || '').toLowerCase();
   return {
     number: clean(process.env.OWNER_NOTIFY_NUMBER),
-    channel: ['whatsapp', 'sms', 'both'].includes(channel) ? channel : 'whatsapp',
+    channel: ['whatsapp', 'sms', 'both', 'email', 'all', ''].includes(channel) ? (channel || 'whatsapp') : 'whatsapp',
+    explicitChannel: Boolean(channel),
     enabled: clean(process.env.OWNER_NOTIFICATIONS_ENABLED || '1') !== '0'
   };
 }

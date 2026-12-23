@@ -22,6 +22,10 @@ export function useAdmin() {
   const [summary, setSummary] = useState({ branches: [], totalSales: 0, totalAmount: 0 });
   const [lowStock, setLowStock] = useState([]);
   const [stock, setStock] = useState([]);
+  const [stockByStyle, setStockByStyle] = useState([]);
+  const [stockMovements, setStockMovements] = useState([]);
+  const [stockCounts, setStockCounts] = useState([]);
+  const [stockCountLines, setStockCountLines] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -89,12 +93,14 @@ export function useAdmin() {
           break;
         }
         case 'Stock': {
-          const [stockRows, branchList, productList] = await Promise.all([
+          const [stockRows, branchList, productList, styleRows] = await Promise.all([
             apiGet('/stock'),
             apiGet('/branches'),
-            apiGet('/products')
+            apiGet('/products'),
+            apiGet('/stock/by-style')
           ]);
           setStock(stockRows);
+          setStockByStyle(styleRows);
           setBranches(branchList);
           setProducts(productList);
           break;
@@ -193,6 +199,10 @@ export function useAdmin() {
     summary,
     lowStock,
     stock,
+    stockByStyle,
+    stockMovements,
+    stockCounts,
+    stockCountLines,
     products,
     categories,
     customers,
@@ -222,9 +232,68 @@ export function useAdmin() {
     createBranch: (payload) => submit('/branches', payload, 'Branch saved.'),
     updateBranch: (payload) => submit('/branches/update', payload, 'Branch updated.'),
     adjustStock: (payload) => submit('/stock', payload, 'Stock adjusted.'),
+    batchAdjustStock: (payload) => submit('/stock/batch', payload, (result) => {
+      const count = Number(result?.results?.length) || 0;
+      return `Adjusted ${count} item${count === 1 ? '' : 's'}.`;
+    }),
+    loadStockMovements: async (params = {}) => {
+      setError('');
+      try {
+        const query = new URLSearchParams();
+        if (params.branchId) query.set('branchId', params.branchId);
+        if (params.productId) query.set('productId', params.productId);
+        if (params.reason) query.set('reason', params.reason);
+        if (params.limit) query.set('limit', params.limit);
+        const suffix = query.toString() ? `?${query.toString()}` : '';
+        const rows = await apiGet(`/stock/movements${suffix}`);
+        setStockMovements(Array.isArray(rows) ? rows : []);
+        return rows;
+      } catch (failure) {
+        setError(failure.message);
+        return [];
+      }
+    },
+    loadStockCounts: async (branchId = null) => {
+      setError('');
+      try {
+        const url = branchId ? `/stock/counts?branchId=${encodeURIComponent(branchId)}` : '/stock/counts';
+        const rows = await apiGet(url);
+        setStockCounts(Array.isArray(rows) ? rows : []);
+        return rows;
+      } catch (failure) {
+        setError(failure.message);
+        return [];
+      }
+    },
+    createStockCount: async (payload) => {
+      const data = await submit('/stock/counts', payload, 'Stock count started.');
+      if (data) await loadStockCounts();
+      return data;
+    },
+    recordStockCountLine: async (payload) => {
+      const data = await submit('/stock/counts/line', payload, 'Count line saved.');
+      return data;
+    },
+    reconcileStockCount: async (payload) => {
+      const data = await submit('/stock/counts/reconcile', payload, 'Stock count reconciled.');
+      if (data) await loadStockCounts();
+      return data;
+    },
+    getStockCountLines: async (countId) => {
+      setError('');
+      try {
+        const rows = await apiGet(`/stock/counts/lines?countId=${encodeURIComponent(countId)}`);
+        setStockCountLines(Array.isArray(rows) ? rows : []);
+        return rows;
+      } catch (failure) {
+        setError(failure.message);
+        return [];
+      }
+    },
     deactivateCustomer: (payload) => submit('/customers/deactivate', payload, 'Customer deactivated.'),
     fulfillOnlineOrder: (reference) => submit('/shop/orders/fulfil', { reference }, 'Online order fulfilled.'),
     updateShopSettings: (payload) => submit('/settings/update', payload, 'Shop settings saved.'),
+    sendTestEmail: (payload = {}) => submit('/notifications/test-email', payload, 'Test email sent.'),
     exportCustomers,
     resetCredentials
   };

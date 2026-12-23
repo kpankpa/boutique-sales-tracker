@@ -59,22 +59,27 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
     const rows = detail?.variants?.length ? detail.variants : detail?.product ? [detail.product] : [];
     return dedupeBySize(rows);
   }, [detail]);
+  const inStockVariant = variants.find((variant) => variant.available);
   const selected = variants.find((row) => row.id === selectedId)
     || variants.find((row) => row.size === detail?.product?.size)
     || detail?.product
     || null;
+  // Present an in-stock size when the colourway has one, even if the link or
+  // URL points at a sold-out size. Shoppers can still pick a sold-out size
+  // explicitly with the size pills.
+  const active = (selected && selected.available ? selected : inStockVariant) || selected || null;
 
   useEffect(() => {
-    if (!selected || !detail) return;
-    const key = `${productId}:${selected.id}`;
+    if (!active || !detail) return;
+    const key = `${productId}:${active.id}`;
     if (opened.current === key) return;
     opened.current = key;
     trackShopEvent('product_open', {
-      productId: selected.id,
-      category: selected.category,
-      meta: { sku: selected.sku, source: 'detail' }
+      productId: active.id,
+      category: active.category,
+      meta: { sku: active.sku, source: 'detail' }
     });
-  }, [detail, productId, selected]);
+  }, [detail, productId, active]);
 
   useEffect(() => {
     if (!added) return undefined;
@@ -90,7 +95,7 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
     });
   };
 
-  if (!detail || !selected) {
+  if (!detail || !active) {
     if (!error) return <BrandLoader label="Loading product details" />;
     return (
       <section className="shop-panel shop-empty pdp-empty">
@@ -103,10 +108,10 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
   }
 
   const guide = detail.sizeGuide;
-  const saved = isWishlisted(selected.id);
-  const productImages = selected.imageUrls?.length ? selected.imageUrls : selected.imageUrl ? [selected.imageUrl] : [];
+  const saved = isWishlisted(active.id);
+  const productImages = active.imageUrls?.length ? active.imageUrls : active.imageUrl ? [active.imageUrl] : [];
   const heroImage = productImages[Math.min(activeImage, Math.max(0, productImages.length - 1))];
-  const heroPosition = selected.imagePositions?.[activeImage] || { x: 50, y: 50 };
+  const heroPosition = active.imagePositions?.[activeImage] || { x: 50, y: 50 };
   const deliveryLabels = (detail.deliveryOptions || []).slice(0, 2)
     .map((option) => formatDeliveryLabel(option.label))
     .join(' · ');
@@ -116,55 +121,55 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
       <nav className="pdp-breadcrumb" aria-label="Breadcrumb">
         <a href="/shop">Shop</a>
         <span aria-hidden="true">/</span>
-        <span>{selected.categoryLabel}</span>
+        <span>{active.categoryLabel}</span>
         <span aria-hidden="true">/</span>
-        <strong>{selected.name}</strong>
+        <strong>{active.name}</strong>
       </nav>
 
       <div className="pdp-grid">
         <section className="pdp-media-panel">
           {heroImage && !imageFailed ? (
-            <img src={heroImage} alt={`${selected.name}${selected.colorway ? ` in ${selected.colorway}` : ''}`} style={{ objectPosition: `${heroPosition.x}% ${heroPosition.y}%` }} onError={() => setImageFailed(true)} />
+            <img src={heroImage} alt={`${active.name}${active.colorway ? ` in ${active.colorway}` : ''}`} style={{ objectPosition: `${heroPosition.x}% ${heroPosition.y}%` }} onError={() => setImageFailed(true)} />
           ) : (
             <div className="pdp-placeholder" aria-hidden="true">👟</div>
           )}
-          <span className={`shop-stock${selected.available ? '' : ' out'}`}>{stockLabel(selected)}</span>
+          <span className={`shop-stock${active.available ? '' : ' out'}`}>{stockLabel(active)}</span>
           <div className={`pdp-media-caption${productImages.length > 1 ? ' has-gallery' : ''}`}>
             <span>Sneakwise · Ghana</span>
             <small>Exact pair. Your selected size. Secure online checkout.</small>
           </div>
           {productImages.length > 1 && <div className="pdp-gallery-thumbs" aria-label="Product photos">
             {productImages.map((image, index) => <button key={`${image.slice(0, 40)}-${index}`} type="button" className={activeImage === index ? 'active' : ''} onClick={() => { setActiveImage(index); setImageFailed(false); }} aria-label={`Show product photo ${index + 1}`} aria-pressed={activeImage === index}>
-              <img src={image} alt="" style={{ objectPosition: `${selected.imagePositions?.[index]?.x ?? 50}% ${selected.imagePositions?.[index]?.y ?? 50}%` }} loading="lazy" />
+              <img src={image} alt="" style={{ objectPosition: `${active.imagePositions?.[index]?.x ?? 50}% ${active.imagePositions?.[index]?.y ?? 50}%` }} loading="lazy" />
             </button>)}
           </div>}
         </section>
 
         <section className="pdp-detail-panel">
           <div className="pdp-heading">
-            <span className="shop-eyebrow">{selected.categoryLabel}</span>
-            {selected.brand && <span className="shop-product-brand">{selected.brand}</span>}
-            <h1>{selected.name}</h1>
+            <span className="shop-eyebrow">{active.categoryLabel}</span>
+            {active.brand && <span className="shop-product-brand">{active.brand}</span>}
+            <h1>{active.name}</h1>
             <p className="pdp-lede">
               Choose your size, add the pair to your bag, and pay securely online.
             </p>
           </div>
 
           <div className="pdp-price-row">
-            <strong className="pdp-price">{money(selected.price)}</strong>
+            <strong className="pdp-price">{money(active.price)}</strong>
             <button
               type="button"
               className={`pdp-save${saved ? ' active' : ''}`}
-              onClick={() => toggleWishlist(selected.id)}
+              onClick={() => toggleWishlist(active.id)}
               aria-pressed={saved}
             >
               {saved ? '♥ Saved' : '♡ Save pair'}
             </button>
           </div>
 
-            {selected.colorway && <div className="pdp-section"><div className="pdp-section-label">Colorway</div><strong className="pdp-colorway-name">{selected.colorway}</strong>
+            {active.colorway && <div className="pdp-section"><div className="pdp-section-label">Colorway</div><strong className="pdp-colorway-name">{active.colorway}</strong>
             {detail.colorways?.length > 0 && <div className="pdp-colorway-swatches" aria-label="Other colorways">
-              {detail.colorways.map((colorway) => <a key={colorway.id} href={`/shop/product/${colorway.id}${selected.size ? `?size=${encodeURIComponent(selected.size)}` : ''}`} className="pdp-colorway-swatch" title={colorway.colorway} aria-label={`View colorway ${colorway.colorway}`}>
+              {detail.colorways.map((colorway) => <a key={colorway.id} href={`/shop/product/${colorway.id}${active.size ? `?size=${encodeURIComponent(active.size)}` : ''}`} className="pdp-colorway-swatch" title={colorway.colorway} aria-label={`View colorway ${colorway.colorway}`}>
                 {(colorway.imageUrls?.[0] || colorway.imageUrl) ? <img src={colorway.imageUrls?.[0] || colorway.imageUrl} alt="" style={{ objectPosition: `${colorway.imagePositions?.[0]?.x ?? 50}% ${colorway.imagePositions?.[0]?.y ?? 50}%` }} loading="lazy" /> : <span>{colorway.colorway.slice(0, 2).toUpperCase()}</span>}
                 <small>{colorway.colorway}</small>
               </a>)}
@@ -173,15 +178,15 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
 
           {variants.length > 1 && (
             <div className="pdp-section">
-              <div className="pdp-section-label">Choose {selected.sizeLabel || 'size'} <small>{variants.filter((variant) => variant.available).length} available</small></div>
+              <div className="pdp-section-label">Choose {active.sizeLabel || 'size'} <small>{variants.filter((variant) => variant.available).length} available</small></div>
               <div className="shop-size-pills" role="radiogroup" aria-label="Select size">
                 {variants.map((variant) => (
                   <button
                     key={variant.id}
                     type="button"
                     role="radio"
-                    aria-checked={variant.id === selected.id}
-                    className={`shop-size-pill${variant.id === selected.id ? ' active' : ''}${!variant.available ? ' out' : ''}`}
+                    aria-checked={variant.id === active.id}
+                    className={`shop-size-pill${variant.id === active.id ? ' active' : ''}${!variant.available ? ' out' : ''}`}
                     disabled={!variant.available}
                     onClick={() => setSelectedId(variant.id)}
                   >
@@ -197,19 +202,19 @@ export default function ProductDetailView({ productId, initialDetail = null }) {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setAdded(addToCart(selected))}
-              disabled={!selected.available}
+              onClick={() => setAdded(addToCart(active))}
+              disabled={!active.available}
             >
-              {!selected.available ? 'Sold out' : added ? 'Added to bag ✓' : 'Add to bag'}
+              {!active.available ? 'Sold out' : added ? 'Added to bag ✓' : 'Add to bag'}
             </button>
             <a className="btn btn-ghost" href="/shop/cart">View bag</a>
           </div>
 
           <div className="pdp-specs">
-            <div><span>Style code</span><strong>{selected.sku}</strong></div>
-            <div><span>Category</span><strong>{selected.categoryLabel}</strong></div>
-            <div><span>{selected.sizeLabel || 'Size'}</span><strong>{selected.size || 'One size'}</strong></div>
-            <div><span>Availability</span><strong>{stockLabel(selected)}</strong></div>
+            <div><span>Style code</span><strong>{active.sku}</strong></div>
+            <div><span>Category</span><strong>{active.categoryLabel}</strong></div>
+            <div><span>{active.sizeLabel || 'Size'}</span><strong>{active.size || 'One size'}</strong></div>
+            <div><span>Availability</span><strong>{stockLabel(active)}</strong></div>
           </div>
 
           <div className="shop-trust pdp-trust">

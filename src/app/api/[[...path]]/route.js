@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ensureSchema } from '../../../models/database';
+import { ensureSchema, withTransaction } from '../../../models/database';
 import { AppError } from '../../../models/errors';
 import { getSetting, isInstalled } from '../../../models/repositories/settings';
 import { listBranches } from '../../../models/repositories/branches';
@@ -8,7 +8,7 @@ import { listProducts } from '../../../models/repositories/products';
 import { listCustomers } from '../../../models/repositories/customers';
 import { listSales, findSaleByReceipt } from '../../../models/repositories/sales';
 import { listUsers } from '../../../models/repositories/users';
-import { listAudit, listOutboxEvents, listStock } from '../../../models/repositories/activity';
+import { listAudit, listOutboxEvents, listStock, listStockMovements, listStockByStyle, listStockCounts, getStockCountLines, createStockCount, recordStockCountLine, reconcileStockCount } from '../../../models/repositories/activity';
 import { exportCustomers } from '../../../models/repositories/customers';
 import { signIn, signOut, signedInUser, forgotLogin } from '../../../models/services/authService';
 import { checkLoginLock, clearFailedLogins, loginKey, noteFailedLogin } from '../../../models/services/loginGuard';
@@ -30,7 +30,8 @@ import {
 import { recordSale } from '../../../models/services/saleService';
 import { lookupCode } from '../../../models/services/lookupService';
 import { presignProductImage } from '../../../models/services/uploadService';
-import { adjustStockFromInput } from '../../../models/services/stockService';
+import { adjustStockFromInput, batchAdjustStockFromInput } from '../../../models/services/stockService';
+import { sendTestEmail } from '../../../models/services/resendService';
 import { dailySummary, lowStock } from '../../../models/services/reportService';
 import { getShopCatalog, getShopProduct, getShopSettings, updateShopSettings } from '../../../models/services/storeService';
 import {
@@ -366,6 +367,75 @@ async function handle(request, context) {
       const body = await request.json().catch(() => ({}));
       return ok(await adjustStockFromInput(user, body));
     }
+    if (key === 'stock/batch' && method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      return ok(await batchAdjustStockFromInput(user, body));
+    }
+    if (key === 'stock/movements' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const branchId = user.role === 'cashier'
+        ? user.branchId
+        : Number(request.nextUrl.searchParams.get('branchId')) || null;
+      const productId = request.nextUrl.searchParams.get('productId');
+      const reason = request.nextUrl.searchParams.get('reason') || null;
+      const limit = Number(request.nextUrl.searchParams.get('limit')) || 100;
+      return ok(await listStockMovements({ branchId, productId: productId ? Number(productId) : null, limit, reason }));
+    }
+    if (key === 'stock/by-style' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const branchId = user.role === 'cashier'
+        ? user.branchId
+        : Number(request.nextUrl.searchParams.get('branchId')) || null;
+      return ok(await listStockByStyle(branchId));
+    }
+    if (key === 'stock/counts' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const branchId = user.role === 'cashier'
+        ? user.branchId
+        : Number(request.nextUrl.searchParams.get('branchId')) || null;
+      return ok(await listStockCounts(branchId));
+    }
+    if (key === 'stock/counts' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      const branchId = Number(body.branchId);
+      if (!Number.isInteger(branchId) || branchId <= 0) throw new AppError('Choose a branch.');
+      const countId = await withTransaction((tx) => createStockCount(branchId, user.id, body.note || null, tx));
+      return ok({ id: countId, branchId, status: 'open' });
+    }
+    if (key === 'stock/counts/line' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      const countId = Number(body.countId);
+      const productId = Number(body.productId);
+      const countedQty = Number(body.countedQty);
+      if (!Number.isInteger(countId) || countId <= 0 || !Number.isInteger(productId) || productId <= 0 || !Number.isFinite(countedQty) || countedQty < 0) {
+        throw new AppError('Provide a count, product, and a non-negative counted quantity.');
+      }
+      const line = await withTransaction((tx) => recordStockCountLine(countId, productId, countedQty, tx));
+      return ok(line);
+    }
+    if (key === 'stock/counts/reconcile' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const body = await request.json().catch(() => ({}));
+      const countId = Number(body.countId);
+      if (!Number.isInteger(countId) || countId <= 0) throw new AppError('Provide a count id.');
+      const result = await withTransaction((tx) => reconcileStockCount(countId, user.id, tx));
+      return ok({ ok: true, ...result });
+    }
+    if (key === 'stock/counts/lines' && method === 'GET') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      const countId = Number(request.nextUrl.searchParams.get('countId'));
+      if (!countId) throw new AppError('Provide a count id.');
+      return ok(await getStockCountLines(countId));
+    }
 
     if (key === 'users' && method === 'GET') {
       const denied = requireAdmin(user);
@@ -397,6 +467,14 @@ async function handle(request, context) {
       if (denied) return denied;
       const body = await request.json().catch(() => ({}));
       return ok(await editBranch(body));
+    }
+
+    if (key === 'notifications/test-email' && method === 'POST') {
+      const denied = requireAdmin(user);
+      if (denied) return denied;
+      enforceRateLimit(request, 'admin:test-email', { limit: 5, windowMs: 10 * 60 * 1000 });
+      const body = await request.json().catch(() => ({}));
+      return ok(await sendTestEmail(body));
     }
 
     if (key === 'outbox' && method === 'GET') {

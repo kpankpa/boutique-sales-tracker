@@ -210,6 +210,44 @@ const schema = [
     FOREIGN KEY (branch_id) REFERENCES branches(id),
     FOREIGN KEY (product_id) REFERENCES products(id)
   )`,
+  `CREATE TABLE IF NOT EXISTS stock_movements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    delta REAL NOT NULL,
+    reason TEXT NOT NULL,
+    reference TEXT,
+    user_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (branch_id) REFERENCES branches(id),
+    FOREIGN KEY (product_id) REFERENCES products(id),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS stock_counts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    branch_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    counted_by INTEGER,
+    counted_at TEXT,
+    reconciled_by INTEGER,
+    reconciled_at TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (branch_id) REFERENCES branches(id),
+    FOREIGN KEY (counted_by) REFERENCES users(id),
+    FOREIGN KEY (reconciled_by) REFERENCES users(id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS stock_count_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    count_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    counted_qty REAL NOT NULL DEFAULT 0,
+    system_qty REAL NOT NULL DEFAULT 0,
+    variance REAL NOT NULL DEFAULT 0,
+    reconciled INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (count_id) REFERENCES stock_counts(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id)
+  )`,
   `CREATE TABLE IF NOT EXISTS customers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -479,6 +517,25 @@ export async function createSchema() {
   } catch (error) {
     if (!isDuplicateColumn(error)) throw error;
   }
+
+  // style_code groups colourways and sizes of the same shoe model together.
+  try {
+    await database.execute("ALTER TABLE products ADD COLUMN style_code TEXT");
+  } catch (error) {
+    if (!isDuplicateColumn(error)) throw error;
+  }
+
+  // Backfill legacy rows so stock-by-style grouping doesn't collapse NULLs into one bucket.
+  await database.execute(`
+    UPDATE products
+    SET style_code = LOWER(TRIM(COALESCE(brand, ''))) || '|' || LOWER(TRIM(name))
+    WHERE style_code IS NULL OR TRIM(style_code) = ''
+  `);
+
+  // Required for ON CONFLICT(count_id, product_id) used by stock count line upserts.
+  await database.execute(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_count_lines_count_product ON stock_count_lines(count_id, product_id)'
+  );
 
   // Sneakwise sells sneakers and slides. "Other" stays in the POS for odd
   // footwear lines but is never published to the storefront.

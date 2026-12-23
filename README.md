@@ -1,6 +1,6 @@
 # Sneakwise POS
 
-Till, stock and customer tracker for **Sneakwise**, a sneaker boutique in Ghana. It covers the browser installer, staff authentication, a fast point-of-sale screen, a small CRM, owner reporting, and a public storefront with cart, wishlist and Paystack online checkout. Owner WhatsApp/SMS alerts are intentionally deferred; the database already records events in `notification_outbox` for a future delivery worker.
+Till, stock and customer tracker for **Sneakwise**, a sneaker boutique in Ghana. It covers the browser installer, staff authentication, a fast point-of-sale screen, a small CRM, owner reporting, and a public storefront with cart, wishlist and Paystack online checkout. Owner WhatsApp/SMS alerts (Termii), owner email alerts and paid-order customer receipts (Resend) are best-effort; the database records every event in `notification_outbox`.
 
 ## Current phase
 
@@ -23,7 +23,16 @@ Phases 1-4, 6-7 and 10-12 of `DEVELOPMENT_PLAN.md` are implemented. The current 
 - Privacy-safe storefront counters with an Admin → Insights tab and a `/staff/sop` fulfilment guide
 - Admin → Shop settings for support WhatsApp number, delivery fees, fulfilment branch and online payment status
 
-Checkout collects payment through Paystack and records the paid order automatically. WhatsApp remains only a support/contact channel. Owner notifications and GRA E-VAT are not implemented yet.
+Checkout collects payment through Paystack and records the paid order automatically. WhatsApp remains a support/contact channel. Owner alerts go out over Termii and/or Resend email, and paid online orders email a receipt to the customer through Resend. GRA E-VAT is not implemented yet.
+
+### Email setup (Resend)
+
+1. Verify your sending domain in Resend and create an API key.
+2. Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (a verified sender such as `Sneakwise <orders@yourdomain.com>`).
+3. For owner email alerts, also set `OWNER_NOTIFY_EMAIL` and `OWNER_NOTIFY_CHANNEL=email` (or `all` to send both Termii and email).
+4. In **Admin → Shop settings**, confirm the Resend status and use **Send test email** to verify delivery.
+
+Customer receipts are sent automatically once a Paystack order is verified/fulfilled, with a tracking link when `APP_URL` is set. Email failures never block sales or order fulfilment.
 
 ## Stack
 

@@ -11,7 +11,9 @@
     "backup": "node scripts/backup.mjs",
     "verify:backup": "node scripts/verify-backup.mjs",
     "prune:audit": "node scripts/prune-audit.mjs",
-    "migrate:neon": "node scripts/migrate-sqlite-to-neon.mjs"
+    "migrate:neon": "node scripts/migrate-sqlite-to-neon.mjs",
+    "scrape:finishline": "node scripts/scrape-finishline.mjs",
+    "finishline:import": "node scripts/import-finishline-data.mjs"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -29,5 +31,9 @@
     "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0",
+    "playwright": "^1.58.2"
   }
 }

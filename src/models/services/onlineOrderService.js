@@ -31,6 +31,7 @@ import { addShopEvent } from '../repositories/shopEvents';
 import { addOutboxEvent } from '../repositories/activity';
 import { displayProductName } from '../productOptions';
 import { notifyOwner } from './ownerNotificationService';
+import { sendCustomerOrderReceiptEmail } from './resendService';
 
 const ONLINE_STORE_USERNAME = 'online-store';
 const MAX_LINES = 30;
@@ -584,6 +585,28 @@ export async function verifyAndFulfilOnlineOrder(reference) {
           channel: payment?.channel || 'paystack'
         }
       }).catch(() => {});
+
+      // Best-effort customer receipt email (Resend). Never fail a paid/fulfilled order.
+      await sendCustomerOrderReceiptEmail({
+        to: order.customer_email,
+        customerName: order.customer_name,
+        reference: order.reference,
+        receiptNo: updated.receipt_no || order.receipt_no,
+        lines: order.lines,
+        subtotal: order.subtotal,
+        deliveryFee: order.delivery_fee,
+        total: order.total,
+        currency: order.currency || CURRENCY,
+        deliveryOption: order.delivery_option,
+        deliveryAddress: order.delivery_address,
+        paymentReference: cleanReference,
+        appUrl: process.env.APP_URL
+      }).then((result) => {
+        if (result?.skipped) console.info('[receipt-email] skipped', { reference: order.reference, reason: result.reason });
+        else console.info('[receipt-email] sent', { reference: order.reference, id: result.id || null });
+      }).catch((error) => {
+        console.error('[receipt-email] failed', { reference: order.reference, message: error?.message });
+      });
     }
   } catch (failure) {
     if (!(failure instanceof AppError)) throw failure;
@@ -617,6 +640,25 @@ export async function fulfilPaidOrder(reference) {
   }
   try {
     const updated = await fulfilPaidOrderRecord(order);
+    if (updated?.fulfilmentClaimed && updated.sale_id) {
+      await sendCustomerOrderReceiptEmail({
+        to: order.customer_email,
+        customerName: order.customer_name,
+        reference: order.reference,
+        receiptNo: updated.receipt_no || order.receipt_no,
+        lines: order.lines,
+        subtotal: order.subtotal,
+        deliveryFee: order.delivery_fee,
+        total: order.total,
+        currency: order.currency || CURRENCY,
+        deliveryOption: order.delivery_option,
+        deliveryAddress: order.delivery_address,
+        paymentReference: order.payment_reference || order.reference,
+        appUrl: process.env.APP_URL
+      }).catch((error) => {
+        console.error('[receipt-email] failed', { reference: order.reference, message: error?.message });
+      });
+    }
     return summarizeOrder(updated);
   } catch (failure) {
     if (failure instanceof AppError) {

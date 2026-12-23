@@ -138,6 +138,28 @@ export default function ShopCatalogView() {
                 <div className="shop-featured-body">
                   <span className="shop-featured-category">{group.categoryLabel}</span>
                   <h3><a href={`/shop/product/${group.primary.id}`}>{group.name}</a></h3>
+                  {group.colorways?.length > 1 && (
+                    <div className="shop-featured-colorways" aria-label="Colourways">
+                      {group.colorways.map((colorway) => {
+                        const target = colorway.primary || colorway.variants[0];
+                        return (
+                          <a
+                            key={colorway.key}
+                            href={target ? `/shop/product/${target.id}` : '#'}
+                            className="shop-featured-colorway"
+                            title={colorway.colorway}
+                            aria-label={`View ${colorway.colorway}`}
+                          >
+                            {colorway.imageUrl ? (
+                              <img src={colorway.imageUrl} alt="" loading="lazy" />
+                            ) : (
+                              <span>{colorway.colorway.slice(0, 2).toUpperCase()}</span>
+                            )}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
                   <span className="shop-featured-price">{money(group.minPrice)}</span>
                 </div>
               </article>

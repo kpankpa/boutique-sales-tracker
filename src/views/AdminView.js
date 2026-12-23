@@ -138,6 +138,17 @@ export default function AdminView() {
   });
   const [stockBranchId, setStockBranchId] = useState('');
   const [stockFormError, setStockFormError] = useState('');
+  const [stockView, setStockView] = useState('on-hand');
+  const [batchBranchId, setBatchBranchId] = useState('');
+  const [batchReason, setBatchReason] = useState('stock_in');
+  const [batchReference, setBatchReference] = useState('');
+  const [batchLines, setBatchLines] = useState([{ sku: '', delta: '' }]);
+  const [batchError, setBatchError] = useState('');
+  const [movementFilter, setMovementFilter] = useState({ branchId: '', reason: '' });
+  const [countBranchId, setCountBranchId] = useState('');
+  const [countNote, setCountNote] = useState('');
+  const [activeCountId, setActiveCountId] = useState('');
+  const [countLine, setCountLine] = useState({ productId: '', countedQty: '' });
   const [productSearchInput, setProductSearchInput] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
@@ -1037,121 +1048,373 @@ export default function AdminView() {
 
       {admin.tab === 'Stock' && (
         <div className="stack">
-          <Card title="Adjust stock" subtitle="Positive for a delivery or stock count; negative for a write-off.">
-            <form className="form-grid" onSubmit={(event) => {
-              event.preventDefault();
-              create(admin.adjustStock, stockAdjustment, () => { setStockAdjustment(blankStock); setStockItemSearch(''); });
-            }}>
-              <Field label="Branch">
-                <Select value={stockAdjustment.branchId} onChange={(event) => setStockAdjustment({ ...stockAdjustment, branchId: event.target.value })} required>
-                  <option value="">Select branch</option>
-                  {admin.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </Select>
-              </Field>
-              <Field label="Find item" hint="Search by model, brand, colourway, size, or item code.">
-                <Input
-                  type="search"
-                  value={stockItemSearch}
-                  onChange={(event) => setStockItemSearch(event.target.value)}
-                  placeholder="e.g. Jordan black 42 or AJ1-BLK-42"
-                  aria-label="Search stock items"
-                />
-              </Field>
-              <Field label="Item">
-                <Select value={stockAdjustment.sku} onChange={(event) => setStockAdjustment({ ...stockAdjustment, sku: event.target.value })} required>
-                  <option value="">{stockProductOptions.length ? 'Select item' : 'No matching items'}</option>
-                  {stockProductOptions.map((item) => <option key={item.id} value={item.sku}>{displayProductName(item.name, item.size, item.colorway, item.brand)} ({item.sku})</option>)}
-                </Select>
-              </Field>
-              <Field label="Change" hint="For example 12 or -3">
-                <Input type="number" step="any" value={stockAdjustment.delta} onChange={(event) => setStockAdjustment({ ...stockAdjustment, delta: event.target.value })} required />
-              </Field>
-              <Button type="submit">Adjust stock</Button>
-            </form>
-          </Card>
           <Card
-            title="Stock on hand"
-            subtitle="Every item with a stock record, by branch. Edit a quantity straight from the table."
+            title="Stock"
+            subtitle="Adjust stock, review by style, track movements, and run stock counts."
             actions={(
-              <label className="stock-filter">
-                <Icon name="store" size={16} />
-                <Select
-                  value={stockBranchId}
-                  onChange={(event) => setStockBranchId(event.target.value)}
-                  aria-label="Filter stock by branch"
-                >
-                  <option value="">All branches</option>
-                  {admin.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-                </Select>
-              </label>
+              <div className="actions">
+                {['on-hand', 'by-style', 'batch', 'movements', 'counts'].map((view) => (
+                  <Button key={view} type="button" variant={stockView === view ? 'primary' : 'ghost'} onClick={() => setStockView(view)}>
+                    {view === 'on-hand' ? 'On hand' : view === 'by-style' ? 'By style' : view === 'batch' ? 'Batch adjust' : view === 'movements' ? 'Movements' : 'Stock counts'}
+                  </Button>
+                ))}
+              </div>
             )}
           >
-            {stockFormError ? (
-              <div className="alert alert-error stock-error" role="alert">
-                <Icon name="alert" size={16} />
-                <span>{stockFormError}</span>
-              </div>
-            ) : null}
-            <DataTable
-              sortable
-              columns={[
-                { key: 'branch', label: 'Branch', render: (row) => (
-                  <span className="cell-with-icon"><Icon name="store" size={15} />{row.branch_name}</span>
-                ) },
-                { key: 'sku', label: 'Code', render: (row) => <code className="code-chip">{row.sku}</code> },
-                { key: 'name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size, row.colorway, row.brand) },
-                {
-                  key: 'qty',
-                  label: 'On hand',
-                  editable: true,
-                  editValue: (row) => String(row.qty ?? 0),
-                  editRender: (value, onChange) => (
-                    <div className="qty-editor">
-                      <button
-                        type="button"
-                        className="qty-step"
-                        onClick={() => onChange(String(Math.max(0, Number(value || 0) - 1)))}
-                        aria-label="Decrease quantity"
-                      >
-                        <Icon name="minus" size={14} />
-                      </button>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={value ?? ''}
-                        onChange={(event) => onChange(event.target.value)}
-                        aria-label="Stock on hand"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        className="qty-step"
-                        onClick={() => onChange(String(Number(value || 0) + 1))}
-                        aria-label="Increase quantity"
-                      >
-                        <Icon name="plus" size={14} />
-                      </button>
-                    </div>
-                  ),
-                  render: (row) => (
-                    <span className={`qty-cell${row.qty <= row.low_at ? ' is-low' : ''}`}>
-                      <Icon name="box" size={16} />
-                      <strong>{row.qty}</strong>
-                    </span>
-                  )
-                },
-                { key: 'low', label: 'Reorder at', render: (row) => row.low_at },
-                { key: 'state', label: 'State', render: (row) => row.qty <= row.low_at
-                  ? <Badge tone="warning"><Icon name="alert" size={13} /> Low</Badge>
-                  : <Badge tone="success"><Icon name="check" size={13} /> OK</Badge> },
-                { key: 'action', label: '', render: (row, helpers) => stockActions(row, helpers) }
-              ]}
-              rows={stockRows}
-              onSaveEdit={saveStockQty}
-              empty={stockBranchId ? 'No stock records match your filters.' : 'No stock records yet.'}
-            />
+            <p className="muted">Use the tabs to switch between day-to-day adjustments and audit tools.</p>
           </Card>
+
+          {(stockView === 'on-hand' || stockView === 'batch') && (
+            <Card title="Adjust stock" subtitle="Positive for a delivery or stock count; negative for a write-off.">
+              <form className="form-grid" onSubmit={(event) => {
+                event.preventDefault();
+                create(admin.adjustStock, stockAdjustment, () => { setStockAdjustment(blankStock); setStockItemSearch(''); });
+              }}>
+                <Field label="Branch">
+                  <Select value={stockAdjustment.branchId} onChange={(event) => setStockAdjustment({ ...stockAdjustment, branchId: event.target.value })} required>
+                    <option value="">Select branch</option>
+                    {admin.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Find item" hint="Search by model, brand, colourway, size, or item code.">
+                  <Input
+                    type="search"
+                    value={stockItemSearch}
+                    onChange={(event) => setStockItemSearch(event.target.value)}
+                    placeholder="e.g. Jordan black 42 or AJ1-BLK-42"
+                    aria-label="Search stock items"
+                  />
+                </Field>
+                <Field label="Item">
+                  <Select value={stockAdjustment.sku} onChange={(event) => setStockAdjustment({ ...stockAdjustment, sku: event.target.value })} required>
+                    <option value="">{stockProductOptions.length ? 'Select item' : 'No matching items'}</option>
+                    {stockProductOptions.map((item) => <option key={item.id} value={item.sku}>{displayProductName(item.name, item.size, item.colorway, item.brand)} ({item.sku})</option>)}
+                  </Select>
+                </Field>
+                <Field label="Change" hint="For example 12 or -3">
+                  <Input type="number" step="any" value={stockAdjustment.delta} onChange={(event) => setStockAdjustment({ ...stockAdjustment, delta: event.target.value })} required />
+                </Field>
+                <Button type="submit">Adjust stock</Button>
+              </form>
+            </Card>
+          )}
+
+          {stockView === 'batch' && (
+            <Card title="Batch adjustment" subtitle="Adjust multiple items in one go (useful for deliveries).">
+              <form className="stack" onSubmit={async (event) => {
+                event.preventDefault();
+                setBatchError('');
+                const lines = batchLines
+                  .map((line) => ({ sku: String(line.sku || '').trim(), delta: Number(line.delta) }))
+                  .filter((line) => line.sku && Number.isFinite(line.delta) && line.delta !== 0);
+                if (!batchBranchId) { setBatchError('Choose a branch.'); return; }
+                if (!lines.length) { setBatchError('Add at least one valid line.'); return; }
+                const result = await admin.batchAdjustStock({ branchId: Number(batchBranchId), reason: batchReason, reference: batchReference || null, lines });
+                if (result) {
+                  setBatchLines([{ sku: '', delta: '' }]);
+                  setBatchReference('');
+                }
+              }}>
+                <div className="form-grid">
+                  <Field label="Branch">
+                    <Select value={batchBranchId} onChange={(event) => setBatchBranchId(event.target.value)} required>
+                      <option value="">Select branch</option>
+                      {admin.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Reason">
+                    <Select value={batchReason} onChange={(event) => setBatchReason(event.target.value)}>
+                      <option value="stock_in">Stock in / delivery</option>
+                      <option value="stock_out">Stock out</option>
+                      <option value="write_off">Write-off</option>
+                      <option value="correction">Correction</option>
+                    </Select>
+                  </Field>
+                  <Field label="Reference (optional)">
+                    <Input value={batchReference} onChange={(event) => setBatchReference(event.target.value)} placeholder="e.g. delivery note, invoice" />
+                  </Field>
+                </div>
+                {batchError ? <div className="alert alert-error" role="alert"><Icon name="alert" size={16} /><span>{batchError}</span></div> : null}
+                <div className="stack">
+                  {batchLines.map((line, index) => (
+                    <div className="form-grid" key={`batch-${index}`}>
+                      <Field label={index === 0 ? 'Item code (SKU)' : ' '}>
+                        <Input value={line.sku} onChange={(event) => {
+                          const next = [...batchLines]; next[index] = { ...next[index], sku: event.target.value }; setBatchLines(next);
+                        }} placeholder="SKU / item code" list="batch-sku-options" />
+                      </Field>
+                      <Field label={index === 0 ? 'Qty change' : ' '}>
+                        <Input type="number" step="any" value={line.delta} onChange={(event) => {
+                          const next = [...batchLines]; next[index] = { ...next[index], delta: event.target.value }; setBatchLines(next);
+                        }} placeholder="e.g. 12 or -1" />
+                      </Field>
+                      <div style={{ display: 'flex', alignItems: 'end' }}>
+                        <Button type="button" variant="ghost" onClick={() => setBatchLines(batchLines.filter((_, i) => i !== index))} disabled={batchLines.length === 1}>Remove</Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <datalist id="batch-sku-options">
+                  {admin.products.map((item) => <option key={item.id} value={item.sku}>{displayProductName(item.name, item.size, item.colorway, item.brand)}</option>)}
+                </datalist>
+                <div className="actions">
+                  <Button type="button" variant="ghost" onClick={() => setBatchLines([...batchLines, { sku: '', delta: '' }])}>Add line</Button>
+                  <Button type="submit">Apply batch adjustment</Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {stockView === 'by-style' && (
+            <Card title="Stock by style" subtitle="Grouped by style/model so you can see colourways and sizes at a glance.">
+              <DataTable
+                sortable
+                columns={[
+                  { key: 'name', label: 'Style / model', render: (row) => (
+                    <div>
+                      <strong>{displayProductName(row.name, null, null, row.brand)}</strong>
+                      <div className="muted">{row.style_code || 'No style code'}</div>
+                    </div>
+                  ) },
+                  { key: 'category', label: 'Category', render: (row) => row.category || '—' },
+                  { key: 'colorways', label: 'Colourways', render: (row) => (Array.isArray(row.colorways) ? row.colorways.join(', ') : row.colorways) || '—' },
+                  { key: 'sizes', label: 'Sizes', render: (row) => (Array.isArray(row.sizes) ? row.sizes.join(', ') : row.sizes) || '—' },
+                  { key: 'total_units', label: 'Total units', render: (row) => <strong>{row.total_units}</strong> },
+                  { key: 'variants', label: 'Variants', render: (row) => `${row.variants_in_stock}/${row.variants} in stock` }
+                ]}
+                rows={(admin.stockByStyle || []).map((row, index) => ({ ...row, id: row.style_code || `${row.name}-${index}` }))}
+                empty="No stock grouped by style yet."
+              />
+            </Card>
+          )}
+
+          {stockView === 'movements' && (
+            <Card
+              title="Stock movements"
+              subtitle="Recent stock in/out, adjustments, and count reconciliations."
+              actions={(
+                <div className="actions">
+                  <Select value={movementFilter.branchId} onChange={(event) => setMovementFilter({ ...movementFilter, branchId: event.target.value })} aria-label="Filter movements by branch">
+                    <option value="">All branches</option>
+                    {admin.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                  </Select>
+                  <Select value={movementFilter.reason} onChange={(event) => setMovementFilter({ ...movementFilter, reason: event.target.value })} aria-label="Filter movements by reason">
+                    <option value="">All reasons</option>
+                    <option value="stock_in">Stock in</option>
+                    <option value="stock_out">Stock out</option>
+                    <option value="write_off">Write-off</option>
+                    <option value="correction">Correction</option>
+                    <option value="stock_count">Stock count</option>
+                    <option value="sale">Sale</option>
+                  </Select>
+                  <Button type="button" variant="ghost" onClick={() => admin.loadStockMovements({
+                    ...(movementFilter.branchId ? { branchId: movementFilter.branchId } : {}),
+                    ...(movementFilter.reason ? { reason: movementFilter.reason } : {})
+                  })}>Refresh</Button>
+                </div>
+              )}
+            >
+              <DataTable
+                sortable
+                columns={[
+                  { key: 'created_at', label: 'When', render: (row) => dateTime(row.created_at) },
+                  { key: 'branch_name', label: 'Branch' },
+                  { key: 'product_name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size, row.colorway, row.brand) },
+                  { key: 'sku', label: 'Code', render: (row) => <code className="code-chip">{row.sku}</code> },
+                  { key: 'delta', label: 'Change', render: (row) => <strong style={{ color: Number(row.delta) < 0 ? '#b42318' : '#027a48' }}>{Number(row.delta) > 0 ? `+${row.delta}` : row.delta}</strong> },
+                  { key: 'reason', label: 'Reason' },
+                  { key: 'reference', label: 'Reference', render: (row) => row.reference || '—' },
+                  { key: 'user_name', label: 'By', render: (row) => row.user_name || '—' }
+                ]}
+                rows={admin.stockMovements || []}
+                empty="No movements loaded yet. Click Refresh to load."
+              />
+            </Card>
+          )}
+
+          {stockView === 'counts' && (
+            <>
+              <Card title="Stock count" subtitle="Create a count session, record counted quantities, then reconcile variances into stock.">
+                <form className="form-grid" onSubmit={async (event) => {
+                  event.preventDefault();
+                  const result = await admin.createStockCount({ branchId: Number(countBranchId), note: countNote || null });
+                  if (result?.id) {
+                    setActiveCountId(String(result.id));
+                    setCountNote('');
+                    await admin.getStockCountLines(result.id);
+                  }
+                }}>
+                  <Field label="Branch">
+                    <Select value={countBranchId} onChange={(event) => setCountBranchId(event.target.value)} required>
+                      <option value="">Select branch</option>
+                      {admin.branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Note (optional)">
+                    <Input value={countNote} onChange={(event) => setCountNote(event.target.value)} placeholder="e.g. End of day count" />
+                  </Field>
+                  <Button type="submit">Start count</Button>
+                </form>
+              </Card>
+
+              <Card
+                title="Count sessions"
+                subtitle="Open a count to add lines, then reconcile when ready."
+                actions={<Button type="button" variant="ghost" onClick={() => admin.loadStockCounts()}>Refresh</Button>}
+              >
+                <DataTable
+                  sortable
+                  columns={[
+                    { key: 'id', label: 'ID' },
+                    { key: 'branch_name', label: 'Branch' },
+                    { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'reconciled' ? 'success' : 'warning'}>{row.status}</Badge> },
+                    { key: 'counted_by_name', label: 'Counted by', render: (row) => row.counted_by_name || '—' },
+                    { key: 'created_at', label: 'Created', render: (row) => dateTime(row.created_at) },
+                    { key: 'note', label: 'Note', render: (row) => row.note || '—' },
+                    { key: 'action', label: '', render: (row) => (
+                      <div className="actions">
+                        <Button type="button" variant="ghost" onClick={async () => { setActiveCountId(String(row.id)); await admin.getStockCountLines(row.id); }}>Open</Button>
+                        {row.status !== 'reconciled' ? (
+                          <Button type="button" variant="ghost" onClick={async () => { await admin.reconcileStockCount({ countId: row.id }); await admin.getStockCountLines(row.id); await admin.loadStockCounts(); }}>Reconcile</Button>
+                        ) : null}
+                      </div>
+                    ) }
+                  ]}
+                  rows={admin.stockCounts || []}
+                  empty="No stock counts yet. Click Refresh or start one."
+                />
+              </Card>
+
+              <Card title={activeCountId ? `Count #${activeCountId} lines` : 'Count lines'} subtitle="Record the physical quantity for each product. Variance is calculated against system stock.">
+                {!activeCountId ? <p className="muted">Select or create a count to record lines.</p> : (
+                  <>
+                    <form className="form-grid" onSubmit={async (event) => {
+                      event.preventDefault();
+                      const result = await admin.recordStockCountLine({
+                        countId: Number(activeCountId),
+                        productId: Number(countLine.productId),
+                        countedQty: Number(countLine.countedQty)
+                      });
+                      if (result) {
+                        setCountLine({ productId: '', countedQty: '' });
+                        await admin.getStockCountLines(activeCountId);
+                      }
+                    }}>
+                      <Field label="Product">
+                        <Select value={countLine.productId} onChange={(event) => setCountLine({ ...countLine, productId: event.target.value })} required>
+                          <option value="">Select product</option>
+                          {admin.products.map((item) => <option key={item.id} value={item.id}>{displayProductName(item.name, item.size, item.colorway, item.brand)} ({item.sku})</option>)}
+                        </Select>
+                      </Field>
+                      <Field label="Counted qty">
+                        <Input type="number" min="0" step="any" value={countLine.countedQty} onChange={(event) => setCountLine({ ...countLine, countedQty: event.target.value })} required />
+                      </Field>
+                      <Button type="submit">Save line</Button>
+                    </form>
+                    <DataTable
+                      sortable
+                      columns={[
+                        { key: 'sku', label: 'Code', render: (row) => <code className="code-chip">{row.sku}</code> },
+                        { key: 'product_name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size, row.colorway, row.brand) },
+                        { key: 'system_qty', label: 'System' },
+                        { key: 'counted_qty', label: 'Counted' },
+                        { key: 'variance', label: 'Variance', render: (row) => <strong style={{ color: Number(row.variance) < 0 ? '#b42318' : Number(row.variance) > 0 ? '#b54708' : '#027a48' }}>{Number(row.variance) > 0 ? `+${row.variance}` : row.variance}</strong> },
+                        { key: 'reconciled', label: 'Reconciled', render: (row) => row.reconciled ? <Badge tone="success">Yes</Badge> : <Badge tone="neutral">No</Badge> }
+                      ]}
+                      rows={admin.stockCountLines || []}
+                      empty="No count lines recorded yet."
+                    />
+                  </>
+                )}
+              </Card>
+            </>
+          )}
+
+          {stockView === 'on-hand' && (
+            <Card
+              title="Stock on hand"
+              subtitle="Every item with a stock record, by branch. Edit a quantity straight from the table."
+              actions={(
+                <label className="stock-filter">
+                  <Icon name="store" size={16} />
+                  <Select
+                    value={stockBranchId}
+                    onChange={(event) => setStockBranchId(event.target.value)}
+                    aria-label="Filter stock by branch"
+                  >
+                    <option value="">All branches</option>
+                    {admin.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                  </Select>
+                </label>
+              )}
+            >
+              {stockFormError ? (
+                <div className="alert alert-error stock-error" role="alert">
+                  <Icon name="alert" size={16} />
+                  <span>{stockFormError}</span>
+                </div>
+              ) : null}
+              <DataTable
+                sortable
+                columns={[
+                  { key: 'branch', label: 'Branch', render: (row) => (
+                    <span className="cell-with-icon"><Icon name="store" size={15} />{row.branch_name}</span>
+                  ) },
+                  { key: 'sku', label: 'Code', render: (row) => <code className="code-chip">{row.sku}</code> },
+                  { key: 'name', label: 'Item', render: (row) => displayProductName(row.product_name, row.size, row.colorway, row.brand) },
+                  {
+                    key: 'qty',
+                    label: 'On hand',
+                    editable: true,
+                    editValue: (row) => String(row.qty ?? 0),
+                    editRender: (value, onChange) => (
+                      <div className="qty-editor">
+                        <button
+                          type="button"
+                          className="qty-step"
+                          onClick={() => onChange(String(Math.max(0, Number(value || 0) - 1)))}
+                          aria-label="Decrease quantity"
+                        >
+                          <Icon name="minus" size={14} />
+                        </button>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={value ?? ''}
+                          onChange={(event) => onChange(event.target.value)}
+                          aria-label="Stock on hand"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="qty-step"
+                          onClick={() => onChange(String(Number(value || 0) + 1))}
+                          aria-label="Increase quantity"
+                        >
+                          <Icon name="plus" size={14} />
+                        </button>
+                      </div>
+                    ),
+                    render: (row) => (
+                      <span className={`qty-cell${row.qty <= row.low_at ? ' is-low' : ''}`}>
+                        <Icon name="box" size={16} />
+                        <strong>{row.qty}</strong>
+                      </span>
+                    )
+                  },
+                  { key: 'low', label: 'Reorder at', render: (row) => row.low_at },
+                  { key: 'state', label: 'State', render: (row) => row.qty <= row.low_at
+                    ? <Badge tone="warning"><Icon name="alert" size={13} /> Low</Badge>
+                    : <Badge tone="success"><Icon name="check" size={13} /> OK</Badge> },
+                  { key: 'action', label: '', render: (row, helpers) => stockActions(row, helpers) }
+                ]}
+                rows={stockRows}
+                onSaveEdit={saveStockQty}
+                empty={stockBranchId ? 'No stock records match your filters.' : 'No stock records yet.'}
+              />
+            </Card>
+          )}
         </div>
       )}
 
@@ -1929,6 +2192,22 @@ export default function AdminView() {
                   ? 'Owner number is configured.'
                   : 'Set OWNER_NOTIFY_NUMBER on the server to receive sale alerts.'}
               </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                <strong>Email (Resend)</strong>:{' '}
+                {admin.shopSettings?.notifications?.emailConfigured
+                  ? `configured for ${admin.shopSettings.notifications.ownerEmail || 'owner email'}.`
+                  : 'not configured. Set RESEND_API_KEY and OWNER_NOTIFY_EMAIL for owner email alerts and customer receipts.'}
+              </p>
+              <div className="actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => admin.sendTestEmail({})}
+                  disabled={!admin.shopSettings?.notifications?.emailConfigured}
+                >
+                  Send test email
+                </Button>
+              </div>
               <p className="muted small" style={{ margin: 0 }}>
                 {admin.shopSettings?.notifications?.enabled ? 'Owner notifications are enabled.' : 'Owner notifications are disabled (OWNER_NOTIFICATIONS_ENABLED=0).'}
               </p>

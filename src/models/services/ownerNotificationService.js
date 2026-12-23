@@ -95,22 +95,32 @@ export function getOwnerNotificationStatus() {
 async function sendToConfiguredChannels(message, eventType) {
   const config = ownerNotificationConfig();
   const number = normalizePhoneNumber(config.number);
-  const channels = config.channel === 'both' ? ['whatsapp', 'sms'] : [config.channel];
-  const wantsEmail = ownerEmailConfigured() && (String(process.env.OWNER_NOTIFY_CHANNEL || '').toLowerCase().includes('email') || !termiiConfigured());
+  const hasTermii = termiiConfigured();
+  const hasEmail = ownerEmailConfigured();
+  const selected = config.channel;
+  const wantsSms = hasTermii && Boolean(number) &&
+    (selected === 'whatsapp' || selected === 'sms' || selected === 'both' || selected === 'all' || !config.explicitChannel);
+  const smsChannels = selected === 'both' || selected === 'all' ? ['whatsapp', 'sms'] : [selected === 'sms' ? 'sms' : 'whatsapp'];
+  const wantsEmail = hasEmail &&
+    (selected === 'email' || selected === 'all' || !config.explicitChannel);
+  const channels = [...(wantsSms ? smsChannels : []), ...(wantsEmail ? ['email'] : [])];
 
   if (!config.enabled) {
     return { ok: false, skipped: true, reason: 'Owner notifications are disabled.', channels, number };
   }
-  if (!number && !wantsEmail) {
+  if (!channels.length) {
+    if (!hasTermii && !hasEmail) {
+      return { ok: false, skipped: true, reason: 'Termii and Resend email are not configured.', channels, number };
+    }
+    if (hasEmail && !wantsEmail) {
+      return { ok: false, skipped: true, reason: 'Set OWNER_NOTIFY_CHANNEL=email or all to use email.', channels, number };
+    }
     return { ok: false, skipped: true, reason: 'OWNER_NOTIFY_NUMBER is not configured.', channels, number };
-  }
-  if (!termiiConfigured() && !wantsEmail) {
-    return { ok: false, skipped: true, reason: 'Termii is not configured.', channels, number };
   }
 
   const results = [];
-  if (termiiConfigured() && number) {
-    for (const channel of channels) {
+  if (wantsSms) {
+    for (const channel of smsChannels) {
       try {
         const response = await sendOwnerMessage({ to: number, message, channel });
         results.push({ channel, ok: true, response: response.result });

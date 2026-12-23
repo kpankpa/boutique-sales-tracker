@@ -265,9 +265,13 @@ export async function getShopProduct(productId) {
     .filter((row) => styleKey(row) === productStyle)
     .sort((a, b) => String(a.size || '').localeCompare(String(b.size || ''), undefined, { numeric: true }));
 
+  // Keep an in-stock size as the colourway's representative row so a colourway
+  // swatch never lands a shopper on a sold-out size while another size of the
+  // same colourway is available.
   const colorways = catalog.products
     .filter((row) => modelKey(row) === modelKey(product))
     .filter((row) => row.colorway && normalizeName(row.colorway) !== normalizeName(product.colorway))
+    .sort((left, right) => Number(right.available) - Number(left.available) || String(left.size || '').localeCompare(String(right.size || ''), undefined, { numeric: true }))
     .reduce((rows, row) => {
       if (!rows.some((entry) => normalizeName(entry.colorway) === normalizeName(row.colorway))) {
         rows.push(row);
