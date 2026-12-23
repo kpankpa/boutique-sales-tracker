@@ -84,31 +84,6 @@ export default function ProductCard({ group }) {
         <div className="shop-product-body">
           {group.brand && <span className="shop-product-brand">{group.brand}</span>}
           <h3><a href={`/shop/product/${initialProduct.id}`}>{group.name}</a></h3>
-          {group.colorways?.length > 1 && (
-            <div className="shop-card-colorways" aria-label="Choose a colourway">
-              {group.colorways.map((colorway) => {
-                const target = colorway.primary || colorway.variants[0];
-                const active = Boolean(target) && target.id === initialProduct.id;
-                const out = !colorway.anyAvailable;
-                return (
-                  <a
-                    key={colorway.key}
-                    href={target ? `/shop/product/${target.id}` : '#'}
-                    className={`shop-card-colorway${active ? ' active' : ''}${out ? ' out' : ''}`}
-                    aria-label={out ? `${colorway.colorway}, sold out` : `View ${colorway.colorway}`}
-                    title={colorway.colorway}
-                  >
-                    {colorway.imageUrl ? (
-                      <img src={colorway.imageUrl} alt="" loading="lazy" />
-                    ) : (
-                      <span>{colorway.colorway.slice(0, 2).toUpperCase()}</span>
-                    )}
-                  </a>
-                );
-              })}
-              <small>{group.colorways.length} colourways</small>
-            </div>
-          )}
           <div className="shop-product-foot">
             <strong>{priceRange}</strong>
             <button
